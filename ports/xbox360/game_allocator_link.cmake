@@ -1,6 +1,10 @@
 # Link statico del solo archive gioco. Mai passare l'archive raw al linker host.
 include_guard(GLOBAL)
 function(galaxy_link_isolated_game target raw)
+    cmake_parse_arguments(ISO "FULL_CRT" "" "" ${ARGN})
+    if(ISO_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "Argomenti isolamento non riconosciuti")
+    endif()
     if(NOT TARGET "${target}")
         message(FATAL_ERROR "Target finale Galaxy inesistente")
     endif()
@@ -33,6 +37,21 @@ function(galaxy_link_isolated_game target raw)
         message(FATAL_ERROR "Script isolamento gioco mancante: ${script}")
     endif()
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    if(ISO_FULL_CRT)
+        set(crt_script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../scripts/isolate_game_crt.py")
+        if(NOT EXISTS "${crt_script}")
+            message(FATAL_ERROR "Script isolamento CRT gioco mancante")
+        endif()
+        set(crt_out "${CMAKE_CURRENT_BINARY_DIR}/${target}.game.crt.a")
+        add_custom_command(OUTPUT "${crt_out}"
+            COMMAND "${Python3_EXECUTABLE}" "${crt_script}" "${input}" "${crt_out}"
+                --nm "${XSDK_TOOLCHAIN}/bin/powerpc-xsdk-elf-nm"
+                --objcopy "${XSDK_TOOLCHAIN}/bin/powerpc-xsdk-elf-objcopy"
+                --ranlib "${XSDK_TOOLCHAIN}/bin/powerpc-xsdk-elf-ranlib"
+            DEPENDS "${dep}" "${crt_script}" "${script}" VERBATIM)
+        set(input "${crt_out}")
+        set(dep "${crt_out}")
+    endif()
     set(out "${CMAKE_CURRENT_BINARY_DIR}/${target}.game.isolated.a")
     add_custom_command(OUTPUT "${out}"
         COMMAND "${Python3_EXECUTABLE}" "${script}" "${input}" "${out}"
