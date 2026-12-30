@@ -109,7 +109,13 @@ struct RealFrameInput {
             SiteMaterial m(n<2?NEBULA_SHADER_FLAT_COLOR:NEBULA_SHADER_TEX_MODULATE,
                 n==3?SiteMaterial::BLEND_ALPHA:SiteMaterial::BLEND_OPAQUE,NEBULA_COMPARE_LEQUAL,n!=3,NEBULA_CULL_NONE);
             if(n<2)m.setColor(0,n==0?255:0,n==1?255:0,0,255);
-            else {m.constants[0]=n==3?.5f:1.f;m.constants[1]=n==3?1.f:0.f;m.setTexture(0,tex);}
+            else {
+                // PPC u32 and the legacy implicit float-pointer conversions
+                // otherwise leave built-in operator[](int) in the overload set.
+                m.constants.operator[](u32{0})=n==3?.5f:1.f;
+                m.constants.operator[](u32{1})=n==3?1.f:0.f;
+                m.setTexture(0,tex);
+            }
             auto draw=TypedDraw::eyeSpace(m,eye);
             if(n<2) {
                 auto* v=draw.vertices<VertexP>(NEBULA_PRIMITIVE_QUADS,4);
