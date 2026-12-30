@@ -1,0 +1,37 @@
+cmake_minimum_required(VERSION 3.25)
+project(galaxy_material_render LANGUAGES C CXX)
+if(NOT XSDK OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
+    message(FATAL_ERROR "Use pinned xsdk PPC32 toolchain.")
+endif()
+set(NEBULA_SOURCE "" CACHE PATH "Pinned code-only Nebula checkout")
+set(V4X_ROOT "" CACHE PATH "Pinned built Vulkan4Xenon checkout")
+set(GALAXY_MATERIAL_PACK "" CACHE PATH "Generated compile_shaders.py Xenos bundle")
+foreach(path IN ITEMS "${NEBULA_SOURCE}/native/include/nebula_frame_list.h"
+    "${V4X_ROOT}/build/libvulkan4xenon.a" "${GALAXY_MATERIAL_PACK}/galaxy_material_bundle.c"
+    "${GALAXY_MATERIAL_PACK}/galaxy_material_bundle.h" "${GALAXY_MATERIAL_PACK}/material_manifest.json")
+    if(NOT EXISTS "${path}")
+        message(FATAL_ERROR "Required material render dependency missing: ${path}")
+    endif()
+endforeach()
+find_program(GIT git REQUIRED)
+execute_process(COMMAND "${GIT}" -C "${NEBULA_SOURCE}" rev-parse HEAD OUTPUT_VARIABLE NEBULA_SHA
+    OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${GIT}" -C "${V4X_ROOT}" rev-parse HEAD OUTPUT_VARIABLE V4X_SHA
+    OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+if(NOT NEBULA_SHA STREQUAL "4f40d958b58e6d96e5063c68abd56e605c601869" OR
+   NOT V4X_SHA STREQUAL "077b5e2a6e1d2944922e1402c712b5e50bcc3740")
+    message(FATAL_ERROR "Wrong pinned ABI dependencies")
+endif()
+file(READ "${GALAXY_MATERIAL_PACK}/material_manifest.json" manifest)
+string(JSON shader_count LENGTH "${manifest}" shaders)
+string(JSON spirv_only GET "${manifest}" spirv_only)
+if(NOT shader_count EQUAL 4 OR spirv_only)
+    message(FATAL_ERROR "Material bundle must contain four lowered stages; not SPIR-V only")
+endif()
+add_executable(galaxy_material_render material_render_probe.cpp "${GALAXY_MATERIAL_PACK}/galaxy_material_bundle.c")
+set_target_properties(galaxy_material_render PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES C_STANDARD 17 C_STANDARD_REQUIRED YES)
+target_compile_options(galaxy_material_render PRIVATE -Wall -Wextra -Werror)
+target_include_directories(galaxy_material_render PRIVATE "${NEBULA_SOURCE}/native/include"
+    "${GALAXY_MATERIAL_PACK}" "${V4X_ROOT}/include" "${V4X_ROOT}/third_party/vulkan-headers/include")
+target_link_libraries(galaxy_material_render PRIVATE "${V4X_ROOT}/build/libvulkan4xenon.a")
+xsdk_add_xex(galaxy_material_render NAME "Galaxy material renderer fixture")
