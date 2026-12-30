@@ -24,3 +24,20 @@ Per il percorso upstream: CMake ≥3.22, Python ≥3.9, dipendenze Git e XDK/VS 
 4. Bootstrap e render pipeline; collaudo con asset autorizzati, Xenia e console reale.
 
 Ogni aggiornamento specifica commit/run/test, distingue host, PowerPC, Xenia e hardware, e documenta gli ostacoli senza dichiarare il gioco completo prima del collaudo.
+
+## Prima integrazione tecnica (30 dicembre, 17:00 CET)
+
+Baseline sviluppo `4f7ee4d32b938cf3e1a64340b1013d4a56c27bd7`; `RESEARCH.md` conservato senza modifiche. Sorgenti e gate: matematica `555ba483`, input/audio `0718848d`, asset store `fb081b28`, GPU/manifest CI `1fa37e17`. Nessun asset commerciale né SDK proprietario incluso.
+
+| Gate | Stato verificato prima della pipeline |
+|---|---|
+| Math Nebula | Host GCC, matrice/alias/inversione/quaternioni, 2041 angoli binary32: PASS |
+| NBSTORE v18 | Host GCC con ASan/UBSan, LE, offset >4 GiB, buffer disallineato e lettura limitata: PASS |
+| Input/audio | Host GCC con veri provider Nebula pinned, mapping Xbox, tilt da stick e buffer PCM 48 kHz: PASS |
+| GPU | Shader/triangolo sintetico, Vulkan4Xenon offscreen; manifest verificato, PowerPC e Xenia ancora da eseguire |
+
+Il gate input/audio rimane **solo host**: non è una prova XAM/driver fisico né del mixer del gioco. La prima pipeline gratuita compila i gate indipendenti GPU, math e asset-store su xsdk PPC32, prova gli XEX in Xenia e conserva log e artefatti. Non compila il gioco completo.
+
+Documentazione: [math e ABI](docs/XSDK_NATIVE_AUDIT.md), [input/audio](docs/AUDIO_INPUT_XSDK.md), [NBSTORE](docs/ASSET_STORE_X360.md), [GPU](ports/xbox360/gpu_smoke/README.md).
+
+Pin: xsdk `6fc921789543ca47eb869419dfef9fac35912999`, V4X `077b5e2a6e1d2944922e1402c712b5e50bcc3740`, Nebula code-only `4f40d958b58e6d96e5063c68abd56e605c601869`, Xenia Canary `1abdb0b` (archivio verificato SHA-256). Workflow [Galaxy 360 open synthetic gates](https://github.com/ulustario/galaxy-360/actions/workflows/galaxy-xenon-gates.yml), esclusivamente ramo `xbox360-development`. Stato target: **pending**, non dichiarare funzionamento fino ai log effettivi. Cache solo toolchain installata e archivi nativi, artefatti di durata 7 giorni.

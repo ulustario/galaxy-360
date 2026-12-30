@@ -1,0 +1,171 @@
+name: Galaxy 360 - open synthetic gates
+on:
+  push:
+    branches: [xbox360-development]
+    paths:
+      - '.github/workflows/galaxy-xenon-gates.yml'
+      - 'ports/xbox360/**'
+      - 'tools/xsdk-*/**'
+      - 'tests/**'
+permissions:
+  contents: read
+concurrency:
+  group: galaxy-xenon-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  XSDK_SHA: 6fc921789543ca47eb869419dfef9fac35912999
+  V4X_SHA: 077b5e2a6e1d2944922e1402c712b5e50bcc3740
+
+jobs:
+  build-gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      matrix: ${{ steps.gates.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dipendenze open toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev curl xz-utils patch python3 cmake ninja-build git
+      - name: Ripristina toolchain PowerPC pinned
+        id: toolchain-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/xsdk-gcc
+          key: galaxy-xsdk-ubuntu24-x64-6fc921789543ca47eb869419dfef9fac35912999-v1
+      - name: Prepara xsdk e verifica compilatore
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone https://github.com/xenosworks/xsdk.git "$RUNNER_TEMP/xsdk"
+          git -C "$RUNNER_TEMP/xsdk" checkout --detach "$XSDK_SHA"
+          git -C "$RUNNER_TEMP/xsdk" submodule update --init --recursive
+          cd "$RUNNER_TEMP/xsdk"
+          if ! test -x "$RUNNER_TEMP/xsdk-gcc/bin/powerpc-xsdk-elf-gcc"; then
+            PREFIX="$RUNNER_TEMP/xsdk-gcc" WORK="$RUNNER_TEMP/xsdk-gcc-work" JOBS=4 bash tools/toolchain/build.sh || {
+              for log in "$RUNNER_TEMP"/xsdk-gcc-work/logs/*.log; do test ! -f "$log" || { echo "--- $log ---"; tail -40 "$log"; }; done
+              exit 1
+            }
+          fi
+          "$RUNNER_TEMP/xsdk-gcc/bin/powerpc-xsdk-elf-gcc" --version
+          test "$("$RUNNER_TEMP/xsdk-gcc/bin/powerpc-xsdk-elf-gcc" -dumpmachine)" = powerpc-xsdk-elf
+      - name: Conserva solo compilatore installato
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/xsdk-gcc
+          key: galaxy-xsdk-ubuntu24-x64-6fc921789543ca47eb869419dfef9fac35912999-v1
+      - name: Ripristina librerie statiche pinned
+        id: libs-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/galaxy-native-libs
+          key: galaxy-libs-ubuntu24-6fc921789543ca47eb869419dfef9fac35912999-077b5e2a6e1d2944922e1402c712b5e50bcc3740-v1
+      - name: Prepara librerie xsdk e Vulkan4Xenon
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone https://github.com/xenosworks/vulkan4xenon.git "$RUNNER_TEMP/v4x"
+          git -C "$RUNNER_TEMP/v4x" checkout --detach "$V4X_SHA"
+          git -C "$RUNNER_TEMP/v4x" submodule update --init --recursive
+          tc="$RUNNER_TEMP/xsdk-gcc/bin/powerpc-xsdk-elf-"
+          libs="$RUNNER_TEMP/galaxy-native-libs"
+          mkdir -p "$libs" "$RUNNER_TEMP/xsdk/build" "$RUNNER_TEMP/v4x/build"
+          if test -f "$libs/libxsdk.a" && "${tc}ar" t "$libs/libxsdk.a" >/dev/null; then
+            cp "$libs/libxsdk.a" "$RUNNER_TEMP/xsdk/build/"
+          else
+            make -C "$RUNNER_TEMP/xsdk" -j4 TOOLCHAIN="$tc" build/libxsdk.a
+            cp "$RUNNER_TEMP/xsdk/build/libxsdk.a" "$libs/"
+          fi
+          if test -f "$libs/libvulkan4xenon.a" && "${tc}ar" t "$libs/libvulkan4xenon.a" >/dev/null; then
+            cp "$libs/libvulkan4xenon.a" "$RUNNER_TEMP/v4x/build/"
+          else
+            make -C "$RUNNER_TEMP/v4x" -j4 XSDK="$RUNNER_TEMP/xsdk" TOOLCHAIN="$tc" build/libvulkan4xenon.a
+            cp "$RUNNER_TEMP/v4x/build/libvulkan4xenon.a" "$libs/"
+          fi
+      - name: Conserva librerie verificate, non oggetti temporanei
+        if: steps.libs-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/galaxy-native-libs
+          key: galaxy-libs-ubuntu24-6fc921789543ca47eb869419dfef9fac35912999-077b5e2a6e1d2944922e1402c712b5e50bcc3740-v1
+      - name: Compila i gate indipendenti
+        id: gates
+        shell: bash
+        run: python3 ports/xbox360/build_gates.py
+      - name: Conserva XEX sintetici
+        if: always() && steps.gates.outputs.matrix != '' && steps.gates.outputs.matrix != '{"include":[]}'
+        uses: actions/upload-artifact@v4
+        with:
+          name: galaxy-open-xex
+          path: ${{ runner.temp }}/galaxy-gate-xex/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Conserva diagnosi compilazione
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: galaxy-open-build-logs
+          path: ${{ runner.temp }}/galaxy-gate-logs/
+          if-no-files-found: ignore
+          retention-days: 7
+  guest-gates:
+    needs: build-gates
+    if: always() && needs.build-gates.outputs.matrix != '' && needs.build-gates.outputs.matrix != '{"include":[]}'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.build-gates.outputs.matrix) }}
+    name: xenia-${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: galaxy-open-xex
+          path: guest
+      - name: Cache archivio Xenia verificato
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/galaxy-xenia-cache
+          key: galaxy-xenia-canary-win64-1abdb0b-43204eb2-v1
+      - name: Scarica e verifica Xenia Canary
+        shell: pwsh
+        run: |
+          $cache=Join-Path $env:RUNNER_TEMP 'galaxy-xenia-cache'
+          New-Item -ItemType Directory -Force $cache | Out-Null
+          $archive=Join-Path $cache 'xenia_canary_windows.7z'
+          if (!(Test-Path $archive)) {
+            Invoke-WebRequest 'https://github.com/ulustario/Jet2/releases/download/tools-xenia-canary-1abdb0b/xenia_canary_windows.7z' -OutFile $archive
+          }
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '43204eb2fcf12c8e0ffaca3c2fa9f399f4f00bc8ef689b8c30f1d4d5ab18c3b3') {
+            Remove-Item $archive -Force
+            throw 'Xenia SHA256 mismatch'
+          }
+      - name: Esegui guest e oracolo specifico del gate
+        shell: pwsh
+        env:
+          GATE_ID: ${{ matrix.id }}
+          GATE_XEX: ${{ matrix.xex }}
+          GATE_SCRIPT: ${{ matrix.script }}
+          GATE_MARKERS: ${{ toJSON(matrix.markers) }}
+          GATE_APU: ${{ matrix.apu }}
+          GATE_TIMEOUT: ${{ matrix.timeout }}
+        run: |
+          $archive=Join-Path $env:RUNNER_TEMP 'galaxy-xenia-cache\xenia_canary_windows.7z'
+          $out=Join-Path $env:RUNNER_TEMP 'galaxy-guest-result'
+          $xex=Join-Path 'guest' "$env:GATE_ID\$env:GATE_XEX"
+          & (Join-Path $PWD $env:GATE_SCRIPT) -Xex $xex -Archive $archive -Output $out
+      - name: Conserva soltanto log e pixel guest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: galaxy-xenia-${{ matrix.id }}-logs
+          path: |
+            ${{ runner.temp }}/galaxy-guest-result/xenia.log
+            ${{ runner.temp }}/galaxy-guest-result/game/*.log
+            ${{ runner.temp }}/galaxy-guest-result/game/*.ppm
+          if-no-files-found: ignore
+          retention-days: 7
