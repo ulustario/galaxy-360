@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/galaxy-xenon-gates.yml'
       - 'ports/xbox360/**'
+      - 'scripts/**'
       - 'tools/xsdk-*/**'
       - 'tests/**'
 permissions:
