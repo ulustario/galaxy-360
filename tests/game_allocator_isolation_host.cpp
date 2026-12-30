@@ -5,6 +5,9 @@
 #include <cstdio>
 #include <new>
 #include <vector>
+#ifdef __XSDK__
+#include <xsdk/log.h>
+#endif
 extern "C" bool galaxy_game_owns(void*);
 extern "C" void galaxy_game_start(const NebulaHostServices*);
 extern "C" void galaxy_game_stop();
@@ -37,6 +40,10 @@ int main(){
     assert(!release_host(game));assert(galaxy_game_release(game));
     galaxy_game_stop();assert(stats().regions==0&&stats().reserved==0&&stats().committed==0);
     assert(*host_before==123&&host_during[0]==42);delete host_before;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_ALLOC_PPC PASS: separate native CRT before/during/after pinned game arena, correct owner release, cross-free rejected");
+#else
     std::puts("GALAXY_GAME_ALLOC_HOST PASS: separate host CRT before/during/after pinned game arena, correct owner release, cross-free rejected");
+#endif
 #endif
 }

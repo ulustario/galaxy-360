@@ -290,5 +290,26 @@
     "stage": "audio-provider",
     "apu": true,
     "timeout": 120
+  },
+  {
+    "id": "game-allocator",
+    "source": "ports/xbox360/game_allocator_probe",
+    "target": "galaxy_game_allocator_test",
+    "script": "ports/xbox360/test_guest_cpu.ps1",
+    "markers": [
+      "GALAXY_GAME_ALLOC_PPC PASS"
+    ],
+    "nebula_paths": [
+      "native/petari/src/Game/System/NebulaArena.cpp",
+      "native/petari/include/Game/System/NebulaArena.hpp",
+      "native/petari/include/Game/System/NebulaList.hpp",
+      "native/include/nebula_game_api.h",
+      "native/include/nebula_types.h",
+      "native/include/nebula_frame_list.h",
+      "native/include/nebula_limits.h",
+      "runtime/src/render/materials/nebula_limits.hlsli"
+    ],
+    "stage": "game-allocator",
+    "timeout": 180
   }
 ]

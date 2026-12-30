@@ -55,6 +55,7 @@ def prepare_nebula(paths):
         raise ValueError(f"Nebula sparse checkout differs from requested source files: {seen^set(paths)}")
     print("Nebula pinned code-only checkout:",actual,len(seen),"files")
 ASSET_STORE_HEADERS={"runtime/include/galaxy/asset_store.h","runtime/include/galaxy/store_version.inc"}
+GAME_ALLOCATOR_FILES={"native/petari/src/Game/System/NebulaArena.cpp","native/petari/include/Game/System/NebulaArena.hpp","native/petari/include/Game/System/NebulaList.hpp","native/include/nebula_game_api.h","native/include/nebula_types.h","native/include/nebula_frame_list.h","native/include/nebula_limits.h","runtime/src/render/materials/nebula_limits.hlsli"}
 
 def stage_native_asset_store(log):
     # La fixture usa solo l'header originale; non modificare il checkout pinned
@@ -90,6 +91,9 @@ def build(gate,nebula_ready):
         ]
         if gate.get("stage")=="native-asset-store":
             commands[0].append(f"-DGALAXY_NEBULA_TREE={stage_native_asset_store(log)}")
+        elif gate.get("stage")=="game-allocator":
+            # The allocator stage owns a private copy of exactly eight files.
+            commands[0].append(f"-DGALAXY_NEBULA_TREE={NEBULA}")
         elif gate.get("nebula_paths"):
             commands[0].append(f"-DNEBULA_SOURCE={NEBULA}")
         if gate.get("stage")=="material-render":
@@ -141,11 +145,13 @@ def main():
         if not isinstance(gate.get("markers",[]),list) or any(not isinstance(m,str) or not m for m in gate.get("markers",[])):
             raise ValueError("Invalid markers")
         if not isinstance(gate.get("nebula_paths",[]),list):raise ValueError("Invalid Nebula paths")
-        if gate.get("stage") not in {None,"native-asset-store","material-render","audio-provider"}:raise ValueError("Unknown gate staging")
+        if gate.get("stage") not in {None,"native-asset-store","material-render","audio-provider","game-allocator"}:raise ValueError("Unknown gate staging")
         if gate.get("stage")=="native-asset-store" and (gate["id"]!="native-asset-store" or set(gate.get("nebula_paths",[]))!=ASSET_STORE_HEADERS):
             raise ValueError("Native AssetStore stage requires exact pinned headers")
         if gate.get("stage")=="material-render" and gate["id"]!="material-render":
             raise ValueError("Material shader pack is only for material-render gate")
+        if gate.get("stage")=="game-allocator" and (gate["id"]!="game-allocator" or set(gate.get("nebula_paths",[]))!=GAME_ALLOCATOR_FILES):
+            raise ValueError("Native game allocator requires exact pinned raw sources")
         if gate.get("stage")=="audio-provider" and (gate["id"]!="audio-provider" or gate.get("apu") is not True):
             raise ValueError("Native SDL audio stage requires audio-provider and APU")
         if not isinstance(gate.get("apu",False),bool) or not isinstance(gate.get("timeout",120),int) or not 1<=gate.get("timeout",120)<=480:
