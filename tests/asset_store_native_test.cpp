@@ -9,6 +9,11 @@
 #include <thread>
 #include <vector>
 using galaxy::assets::AssetStore;
+#ifdef GALAXY_ASSET_NT_TEST
+extern "C" void GalaxyVerifyNtHostIo();
+extern "C" void GalaxyNtFailQueryOnce();
+extern "C" void GalaxyNtFailReadOnce();
+#endif
 namespace {
 using U8=std::uint8_t;using U32=std::uint32_t;using U64=std::uint64_t;
 void p32(U8* p,U32 x){for(unsigned i=0;i<4;i++){p[i]=U8(x);x>>=8;}}
@@ -39,6 +44,9 @@ int main(){
 #endif
     Fixture base(pos,0x6a,"base.dat"),over(128,0x92,"base.dat"),extra(128,0xeb,"extra.dat");
     base.file(main_path);over.file(overlay_path);extra.file(extra_path);
+#ifdef GALAXY_ASSET_NT_TEST
+    {AssetStore failure;GalaxyNtFailQueryOnce();assert(!failure.open(main_path)&&!failure.entry(0));assert(failure.open(main_path));GalaxyNtFailReadOnce();assert(!failure.map_private(pos,128));auto* recovered=failure.map_private(pos,128);assert(recovered&&recovered[0]==0x6a);failure.unmap_private(recovered,128);}
+#endif
     {
         AssetStore store;assert(store.open(main_path));assert(store.game_id()=="TEST01"&&store.revision()==7);
         auto e=store.find("/DIR/./base.dat");assert(e&&e->position==pos&&e->length==128);
@@ -64,5 +72,11 @@ int main(){
         memory[0]=0;assert(!store.load(memory.data(),memory.size()));assert(!store.entry(0)&&!store.map(0,1));
     }
     assert(std::remove(main_path)==0&&std::remove(overlay_path)==0&&std::remove(extra_path)==0);
+#ifdef GALAXY_ASSET_NT_TEST
+    GalaxyVerifyNtHostIo();
+#endif
+#ifdef __XSDK__
+    std::puts("GALAXY_XSDK_NATIVE_IO PASS: kernel positional u64 API, small-file fixture (large file hardware untested)");
+#endif
     std::puts("GALAXY_NATIVE_ASSET_STORE PASS: real API, checked file read, pinned map, private release, overlay, concurrent cursor and close");
 }
