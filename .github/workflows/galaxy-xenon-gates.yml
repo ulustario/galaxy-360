@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/galaxy-xenon-gates.yml'
       - 'ports/xbox360/**'
+      - 'tools/xsdk-*/**'
 permissions:
   contents: read
 concurrency:
@@ -148,6 +149,9 @@ jobs:
           GATE_ID: ${{ matrix.id }}
           GATE_XEX: ${{ matrix.xex }}
           GATE_SCRIPT: ${{ matrix.script }}
+          GATE_MARKERS: ${{ toJSON(matrix.markers) }}
+          GATE_APU: ${{ matrix.apu }}
+          GATE_TIMEOUT: ${{ matrix.timeout }}
         run: |
           $archive=Join-Path $env:RUNNER_TEMP 'galaxy-xenia-cache\xenia_canary_windows.7z'
           $out=Join-Path $env:RUNNER_TEMP 'galaxy-guest-result'
