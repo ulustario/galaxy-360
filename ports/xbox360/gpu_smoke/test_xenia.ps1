@@ -24,6 +24,7 @@ if (!$exe) { throw 'Xenia executable missing' }
 New-Item -ItemType File -Path (Join-Path $exe.DirectoryName 'portable.txt') | Out-Null
 $guest = Join-Path $game 'galaxy_gpu_smoke.xex'
 Copy-Item $Xex $guest
+New-Item -ItemType File -Path (Join-Path $game 'dbgprint.txt') | Out-Null
 $log = Join-Path $Output 'xenia.log'
 # Save/restore the original registry flags; bypass the first-startup UI.
 $key = 'HKCU:\Software\Xenia'
@@ -44,7 +45,8 @@ try {
     while ([DateTime]::UtcNow -lt $until) {
         if (Test-Path $log) {
             $lines=Get-Content -Path $log -Raw -ErrorAction SilentlyContinue
-            if ($lines -match 'GALAXY_GPU OFFSCREEN PASS' -and $lines -match 'exit: status 0') {
+            if ($lines -match 'exit: status [1-9][0-9]*(?:\D|$)') { throw 'Guest returned nonzero status' }
+            if ($lines -match 'GALAXY_GPU OFFSCREEN PASS' -and $lines -match 'exit: status 0(?:\D|$)') {
                 $success = $true; break
             }
         }
