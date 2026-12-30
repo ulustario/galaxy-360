@@ -1,9 +1,9 @@
 # Galaxy 360 — registro vivo
 
-Aggiornato 30 dicembre 2026. Fork pubblico di [fakerdoeslinux/galaxy-360](https://github.com/fakerdoeslinux/galaxy-360), baseline `c9dc30e013e77d4971080b0459600c11b1bda0f4`. Ramo di sviluppo separato; main invariato. Priorità del programma generale: Jet2 rimane prioritario.
+Aggiornato 30 dicembre 2026, 17:32 CET. Fork pubblico di [fakerdoeslinux/galaxy-360](https://github.com/fakerdoeslinux/galaxy-360), baseline `c9dc30e013e77d4971080b0459600c11b1bda0f4`. Ramo di sviluppo separato; main invariato. Priorità del programma generale: Jet2 rimane prioritario.
 
 ## Stato verificato
-- Fork pubblico creato; upstream GPL-3.0, licenza e attribuzioni da conservare. Nessuna build o esecuzione Xbox 360 ancora dimostrata.
+- Fork pubblico creato; upstream GPL-3.0, licenza e attribuzioni da conservare. Tre XEX sintetici nativi PowerPC compilati e verificati su Xenia; il gioco completo e la console fisica non sono ancora collaudati.
 - Upstream usa Nebula `4f40d95`, patch Linux/platform Xbox 360, XDK 2.0.21256.3 e Visual Studio 2010. Documentazione di build, renderer e prestazioni presente; game module, renderer definitivo e shader cooking richiedono implementazione/verifica.
 - Obiettivo: port nativo fedele, prima stabilità e compatibilità, poi eventuale ottimizzazione. Nessun bene originale, ROM, ISO, musica o SDK proprietario nel repository. Test con fixture originali sintetiche; dati della propria copia autorizzata solo fuori dal repository.
 
@@ -40,9 +40,9 @@ Il gate input/audio rimane **solo host**: non è una prova XAM/driver fisico né
 
 Documentazione: [math e ABI](docs/XSDK_NATIVE_AUDIT.md), [input/audio](docs/AUDIO_INPUT_XSDK.md), [NBSTORE](docs/ASSET_STORE_X360.md), [GPU](ports/xbox360/gpu_smoke/README.md).
 
-Pin: xsdk `6fc921789543ca47eb869419dfef9fac35912999`, V4X `077b5e2a6e1d2944922e1402c712b5e50bcc3740`, Nebula code-only `4f40d958b58e6d96e5063c68abd56e605c601869`, Xenia Canary `1abdb0b` (archivio verificato SHA-256). Workflow [Galaxy 360 open synthetic gates](https://github.com/ulustario/galaxy-360/actions/workflows/galaxy-xenon-gates.yml), esclusivamente ramo `xbox360-development`. Stato target: **pending**, non dichiarare funzionamento fino ai log effettivi. Cache solo toolchain installata e archivi nativi, artefatti di durata 7 giorni.
+Pin: xsdk `6fc921789543ca47eb869419dfef9fac35912999`, V4X `077b5e2a6e1d2944922e1402c712b5e50bcc3740`, Nebula code-only `4f40d958b58e6d96e5063c68abd56e605c601869`, Xenia Canary `1abdb0b` (archivio verificato SHA-256). Workflow [Galaxy 360 open synthetic gates](https://github.com/ulustario/galaxy-360/actions/workflows/galaxy-xenon-gates.yml), esclusivamente ramo `xbox360-development`. Stato target: **tre gate iniziali PASS** su Xenia, non su console fisica. Cache solo toolchain installata e archivi nativi, artefatti di durata 7 giorni.
 
-Prima pipeline target avviata sul commit `fd40d9e911f91e0a5aa4c44d59958ef0e7ae3e2b`: [run 52786574537](https://github.com/ulustario/galaxy-360/actions/runs/52786574537). Al momento della registrazione è **in corso**; nessun esito PPC/Xenia ancora dichiarato. Aggiornamento del rapporto non rilancia la pipeline.
+Prima pipeline target avviata sul commit `fd40d9e911f91e0a5aa4c44d59958ef0e7ae3e2b`: [run 52786574537](https://github.com/ulustario/galaxy-360/actions/runs/52786574537). La pipeline è conclusa con successo (4 job verdi); tre guest XEX hanno emesso i marker richiesti e terminato con exit0. Aggiornamento del rapporto non rilancia la pipeline.
 
 ### Provider statico math/libm (integrazione preparata)
 
@@ -50,12 +50,21 @@ Provider `galaxy_native_math` dal commit `300313ea17ba7ffaea1276b4102cb4418a260d
 
 ### Bridge materiali GPU (integrazione preparata)
 
-Commit provider `8078af7104039aeb1cf56bcef8a3dcc5f31c38de`. Gate `material-bridge` verifica il contratto CPU dei dati/draw rigid ONE_MATRIX e UBO con header reali Nebula/V4X e descrittore simulato; **non** disegna, non conferma pixel né hardware. L'agente ha validato quattro stage SPIR-V 1.0; la traduzione Xenos via xost e un vero VkPipeline restano da verificare. Manifest aggiunge solo tre file sorgente/header esatti, estendendo allowlist code-only a `.hlsli`; nessun download di asset. Marker `GALAXY_MATERIAL_UBO PASS` e status0 in attesa di PPC/Xenia.
+Commit provider `8078af7104039aeb1cf56bcef8a3dcc5f31c38de`. Gate `material-bridge` verifica il contratto CPU dei dati/draw rigid ONE_MATRIX e UBO con header reali Nebula/V4X e descrittore simulato; **non** disegna, non conferma pixel né hardware. L'agente ha validato quattro stage SPIR-V 1.0; la traduzione Xenos via xost è stata verificata per tutti e quattro gli shader, con bundle generato; un vero VkPipeline con questi shader resta da verificare in guest. Manifest aggiunge solo tre file sorgente/header esatti, estendendo allowlist code-only a `.hlsli`; nessun download di asset. Marker `GALAXY_MATERIAL_UBO PASS` e status0 in attesa di PPC/Xenia.
 
 ### AssetStore nativo reale (integrazione preparata)
 
-Provider `b8d9fff0ff9c49f2b4696b389ee0813b0ee4b3ab`: vero API AssetStore Nebula, indice bounded LE, FILE seek e ownership. Test host ASan/UBSan PASS anche con file sparse oltre 4 GiB; il gate PPC usa fixture piccola e non presume FATX >4 GiB. La preparazione `native-asset-store` copia soltanto i due header originali pinned (`asset_store.h`, `store_version.inc` versione 18) in un tree privato, invoca lo staging `--header-only`, lascia intatto il checkout di matematica/materiale e compila mediante `GALAXY_NEBULA_TREE`. Target xsdk e marker `GALAXY_NATIVE_ASSET_STORE PASS` **pending**; `off_t` del target e integrazione nei caller da verificare.
+Provider `b8d9fff0ff9c49f2b4696b389ee0813b0ee4b3ab`: vero API AssetStore Nebula, indice bounded LE, FILE seek e ownership. Test host ASan/UBSan PASS anche con file sparse oltre 4 GiB; il gate PPC usa fixture piccola e non presume FATX >4 GiB. La preparazione `native-asset-store` copia soltanto i due header originali pinned (`asset_store.h`, `store_version.inc` versione 18) in un tree privato, invoca lo staging `--header-only`, lascia intatto il checkout di matematica/materiale e compila mediante `GALAXY_NEBULA_TREE`. Target xsdk e marker `GALAXY_NATIVE_ASSET_STORE PASS` **pending**; integrazione nei caller e runtime del backend nativo ancora da verificare.
 
 Verifica dell'integrazione prima di pubblicare: `PRIVATE_NATIVE_STAGE PASS` (hash dei due header condivisi invariato) e `GALAXY_NATIVE_ASSET_STORE PASS` con la vera implementazione staged, GCC C++17 Werror + ASan/UBSan, fixture host sparse >4 GiB. La preparazione è funzionale su host; compilazione e runtime PPC restano da verificare.
 
 Aggiornamento `66b264c729cfa55a086ad825b793f386c4675d95`: xsdk pinned usa `off_t` a 32 bit; il percorso target non usa più fseeko, bensì l'API NT con offset esplicito 64 bit, path resolver xsdk e read bounded. Test host con backend NT simulato e API AssetStore reale PASS: 16.693 letture oltre 4 GiB, 8.510 letture corte, 7/7 handle chiusi. Non equivale a test filesystem FATX su console. Il gate PPC verifica anche `GALAXY_XSDK_NATIVE_IO PASS` su fixture piccola; entrambi i marker e exit0 obbligatori, ancora pending.
+
+## Prima pipeline completata — evidenza effettiva
+- [Run 52786574537](https://github.com/ulustario/galaxy-360/actions/runs/52786574537): build-gates + tre job Xenia riusciti; cache compilatore e librerie salvate. [Tre XEX](https://github.com/ulustario/galaxy-360/actions/runs/52786574537/artifacts/18256544709), [log compilazione](https://github.com/ulustario/galaxy-360/actions/runs/52786574537/artifacts/18257497641).
+- [GPU](https://github.com/ulustario/galaxy-360/actions/runs/52786574537/artifacts/18256838196) API 1.0, queue0, 4096 pixel verificati, zero errori, PPM P6 64×64 12.301 byte, PASS e guest exit0.
+- [Math](https://github.com/ulustario/galaxy-360/actions/runs/52786574537/artifacts/18258206297) ABI matrici, alias, inverse, quaternion, 2041 angoli binary32, PASS e guest exit0.
+- [Asset store](https://github.com/ulustario/galaxy-360/actions/runs/52786574537/artifacts/18257682207) NBSTORE v18, indice disallineato, offset sintetici >4 GiB, lettura limitata e rifiuto dati malformati, PASS e guest exit0. Non equivale a file reale >4 GiB su FATX o intero gioco.
+
+## Seconda integrazione tecnica
+Commit di integrazione `05bfa52321b1cf90ae6447ec20df3912deb29eab`: nove gate, precedenti tre preservati. Nuovi moduli static math, material bridge CPU, AssetStore reale NT64, material-render offscreen, Petari math, Tunable ABI. [Material-render](https://github.com/ulustario/galaxy-360/commit/3c6f2d78943b20c5074d221792a3d3c6b6ddf381): bundle reale quattro shader Xenos tradotto con xost; shader pack genera simbolo globale richiesto, oracle 4096 pixel BGRA indipendente, quattro draw, depth/alpha/texture sintetiche. Compilazione host/UBSan e lowering verificati, guest ancora da provare. [Petari math](https://github.com/ulustario/galaxy-360/commit/d1b3b7b4166d54d99165bab82b797efacf6284de): veri ParticleMath/RailPart, remap per singolo oggetto, 257 angoli esatti e prove Hermite/rail, host UBSan PASS. [Tunable ABI](https://github.com/ulustario/galaxy-360/commit/fc8ec9fa7718f6e280da153aa59640655cb0c787): GCC host 5 record, 200 byte dopo allineamento invece di 296, 7 valori intatti; PPC32 attesi 120 byte, da verificare. Provider input/audio nativo in sviluppo separato, non ancora nel manifest. Nessun bene originale, nessuna compilazione duplicata. Tutti i nuovi gate PPC/Xenia in attesa di esito.
