@@ -11,7 +11,15 @@
 #include <mutex>
 #include <new>
 #include <utility>
-#if !defined(_MSC_VER)
+#if defined(__XSDK__) || defined(GALAXY_ASSET_NT_TEST)
+#include <fcntl.h>
+#include <xsdk/kernel.h>
+// ABI interna del pin xsdk 6fc921789543ca47eb869419dfef9fac35912999:
+// path_private.h + file_private.h (29+519+1). Riutilizzare il resolver reale
+// preserva dispositivi DOS, cwd, FATX/exFAT e separatori come open().
+extern "C" int xsdk_path_resolve(int,const char*,char*);
+extern "C" void xsdk_path_attributes(const char*,ANSI_STRING*,OBJECT_ATTRIBUTES*);
+#elif !defined(_MSC_VER)
 #include <sys/types.h>
 #endif
 
@@ -26,6 +34,39 @@ constexpr std::size_t kAlignment=128;
 unsigned char lower(unsigned char c){return c>='A'&&c<='Z'?c+('a'-'A'):c;}
 bool equal_ascii(std::string_view a,std::string_view b){return a.size()==b.size()&&std::equal(a.begin(),a.end(),b.begin(),[](char x,char y){return lower(x)==lower(y);});}
 bool archive(std::string_view part){return part.size()>4&&(equal_ascii(part.substr(part.size()-4),".arc")||equal_ascii(part.substr(part.size()-4),".szs"));}
+#if defined(__XSDK__) || defined(GALAXY_ASSET_NT_TEST)
+// off_t xsdk e' signed 32 bit. Niente lseek/fstat: questi possono
+// troncare posizioni e dimensioni oltre 2 GiB anche con FileSlot u64.
+class NativeFile {
+    HANDLE handle_=0;
+public:
+    NativeFile()=default;NativeFile(const NativeFile&)=delete;
+    ~NativeFile(){if(handle_)NtClose(handle_);}
+    bool open(const std::filesystem::path& path,std::uint64_t& size){
+        char resolved[29+519+1]{};
+        if(xsdk_path_resolve(AT_FDCWD,path.c_str(),resolved)!=0)return false;
+        ANSI_STRING name{};OBJECT_ATTRIBUTES attrs{};xsdk_path_attributes(resolved,&name,&attrs);
+        IO_STATUS_BLOCK io{};HANDLE handle=0;
+        const auto status=NtCreateFile(&handle,std::uint32_t(GENERIC_READ)|SYNCHRONIZE,&attrs,&io,nullptr,FILE_ATTRIBUTE_NORMAL,
+                                       FILE_SHARE_READ,FILE_OPEN,FILE_SYNCHRONOUS_IO_NONALERT|FILE_NON_DIRECTORY_FILE);
+        if(!NT_SUCCESS(status)||!handle)return false;
+        handle_=handle; // anche query fallita lascia la close unica al RAII
+        FILE_NETWORK_OPEN_INFORMATION info{};io={};
+        if(!NT_SUCCESS(NtQueryInformationFile(handle_,&io,&info,sizeof(info),FILE_NETWORK_OPEN_INFORMATION_CLASS)))return false;
+        size=info.end_of_file;return true;
+    }
+    bool read(std::uint64_t at,std::size_t length,void* dest){
+        if(!handle_)return false;
+        auto* p=static_cast<std::uint8_t*>(dest);
+        while(length){const std::uint32_t chunk=std::uint32_t(std::min<std::size_t>(length,1024u*1024u));IO_STATUS_BLOCK io{};
+            const auto status=NtReadFile(handle_,0,nullptr,nullptr,&io,p,chunk,&at);
+            if(!NT_SUCCESS(status)||!io.information||io.information>chunk)return false;
+            p+=io.information;length-=io.information;at+=io.information;
+        }
+        return true;
+    }
+};
+#else
 #if defined(_MSC_VER)
 using Offset=__int64;
 bool seek(std::FILE* f,std::uint64_t at,int from){return at<=std::uint64_t(std::numeric_limits<Offset>::max())&&_fseeki64(f,static_cast<Offset>(at),from)==0;}
@@ -36,6 +77,23 @@ using Offset=off_t;
 bool seek(std::FILE* f,std::uint64_t at,int from){return at<=std::uint64_t(std::numeric_limits<Offset>::max())&&::fseeko(f,static_cast<Offset>(at),from)==0;}
 Offset tell(std::FILE* f){return ::ftello(f);}
 std::FILE* open_file(const std::filesystem::path& path){return std::fopen(path.c_str(),"rb");}
+#endif
+class NativeFile {
+    std::FILE* file_=nullptr;
+public:
+    NativeFile()=default;NativeFile(const NativeFile&)=delete;
+    ~NativeFile(){if(file_)std::fclose(file_);}
+    bool open(const std::filesystem::path& path,std::uint64_t& size){
+        file_=open_file(path);if(!file_||!seek(file_,0,SEEK_END))return false;
+        const auto end=tell(file_);if(end<0)return false;size=std::uint64_t(end);return true;
+    }
+    bool read(std::uint64_t at,std::size_t length,void* dest){
+        if(!file_||!seek(file_,at,SEEK_SET))return false;
+        auto* p=static_cast<std::uint8_t*>(dest);
+        while(length){const auto chunk=std::min<std::size_t>(length,1024u*1024u);const auto got=std::fread(p,1,chunk,file_);if(!got)return false;p+=got;length-=got;}
+        return true;
+    }
+};
 #endif
 }
 
@@ -51,21 +109,18 @@ struct AssetStore::NativeState {
         std::unique_ptr<std::uint8_t[]> storage;std::uint8_t* data;
     };
     std::shared_ptr<NativeBudget> pool;std::mutex io,cache;
-    std::FILE* file=nullptr;const std::uint8_t* image=nullptr;std::uint64_t size=0;
+    NativeFile file;const std::uint8_t* image=nullptr;std::uint64_t size=0;
     std::unique_ptr<std::uint8_t[]> index;std::size_t index_charge=0;
     galaxy360::pak::IndexView view;
     std::vector<Region> regions;
     NativeState(std::shared_ptr<NativeBudget> b):pool(std::move(b)){}
-    ~NativeState(){view.close();for(auto& r:regions){r.storage.reset();pool->release(r.charge,true);}regions.clear();index.reset();if(index_charge)pool->release(index_charge,false);if(file)std::fclose(file);}
+    ~NativeState(){view.close();for(auto& r:regions){r.storage.reset();pool->release(r.charge,true);}regions.clear();index.reset();if(index_charge)pool->release(index_charge,false);}
     bool read(std::uint64_t at,std::size_t length,void* dest){
         if(!span_ok(at,length,size)||(length&&!dest))return false;
         if(!length)return true;
         if(image){std::memcpy(dest,image+std::size_t(at),length);return true;}
         std::lock_guard<std::mutex> g(io);
-        if(!file||!seek(file,at,SEEK_SET))return false;
-        auto* p=static_cast<std::uint8_t*>(dest);
-        while(length){const std::size_t chunk=std::min<std::size_t>(length,1024u*1024u);const std::size_t got=std::fread(p,1,chunk,file);if(!got)return false;p+=got;length-=got;}
-        return true;
+        return file.read(at,length,dest);
     }
     std::uint8_t* map(std::uint64_t at,std::size_t length,bool writable){
         if(!span_ok(at,length,size))return nullptr;
@@ -106,11 +161,8 @@ std::string store_path(std::string_view path){
 }
 bool AssetStore::open_impl(const std::filesystem::path& path,std::shared_ptr<NativeBudget> budget){
     close();try{
-        auto state=std::make_unique<NativeState>(std::move(budget));state->file=open_file(path);
-        if(!state->file||!seek(state->file,0,SEEK_END))return false;
-        const auto end=tell(state->file);
-        if(end<0)return false;
-        state->size=std::uint64_t(end);
+        auto state=std::make_unique<NativeState>(std::move(budget));
+        if(!state->file.open(path,state->size))return false;
         std::uint8_t bytes[64];galaxy360::pak::Header h{};
         if(!state->read(0,sizeof(bytes),bytes)||!galaxy360::pak::decode_header(bytes,sizeof(bytes),state->size,kIndexBudget,h))return false;
         const auto index_size=std::size_t(h.index_size);if(!state->pool->acquire(index_size,false))return false;state->index_charge=index_size;
