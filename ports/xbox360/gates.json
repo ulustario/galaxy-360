@@ -48,5 +48,20 @@
       "native/math/src/nebula_libm.c"
     ],
     "timeout": 120
+  },
+  {
+    "id": "material-bridge",
+    "source": "ports/xbox360/material_bridge",
+    "target": "galaxy_material_bridge_test",
+    "script": "ports/xbox360/test_guest_cpu.ps1",
+    "markers": [
+      "GALAXY_MATERIAL_UBO PASS"
+    ],
+    "nebula_paths": [
+      "native/include/nebula_frame_list.h",
+      "native/include/nebula_limits.h",
+      "runtime/src/render/materials/nebula_limits.hlsli"
+    ],
+    "timeout": 120
   }
 ]

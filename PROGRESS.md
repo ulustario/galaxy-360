@@ -47,3 +47,7 @@ Prima pipeline target avviata sul commit `fd40d9e911f91e0a5aa4c44d59958ef0e7ae3e
 ### Provider statico math/libm (integrazione preparata)
 
 Provider `galaxy_native_math` dal commit `300313ea17ba7ffaea1276b4102cb4418a260db7`, sorgenti Nebula fissati e letti code-only (due TU C reali, libm isolata). Il test host UBSan già superato dall'agente; primo gate PPC32 C/C++ `native-math` ancora **pending**. Aggiunta al manifest distinta dal precedente test ampio di angoli e matrici, nessuna duplicazione del medesimo target. Nessun nuovo workflow avviato finché il primo run non è concluso.
+
+### Bridge materiali GPU (integrazione preparata)
+
+Commit provider `8078af7104039aeb1cf56bcef8a3dcc5f31c38de`. Gate `material-bridge` verifica il contratto CPU dei dati/draw rigid ONE_MATRIX e UBO con header reali Nebula/V4X e descrittore simulato; **non** disegna, non conferma pixel né hardware. L'agente ha validato quattro stage SPIR-V 1.0; la traduzione Xenos via xost e un vero VkPipeline restano da verificare. Manifest aggiunge solo tre file sorgente/header esatti, estendendo allowlist code-only a `.hlsli`; nessun download di asset. Marker `GALAXY_MATERIAL_UBO PASS` e status0 in attesa di PPC/Xenia.

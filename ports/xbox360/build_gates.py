@@ -30,7 +30,7 @@ NEBULA=TEMP/"galaxy-nebula-code"
 def prepare_nebula(paths):
     # Partial clone + exact sparse file patterns. Never check out a full
     # upstream tree, assets, media, submodules or cooked game data.
-    suffixes={".c",".cc",".cpp",".h",".hh",".hpp",".inl",".rs",".cmake"}
+    suffixes={".c",".cc",".cpp",".h",".hh",".hpp",".inl",".rs",".cmake",".hlsli"}
     for item in paths:
         path=pathlib.PurePosixPath(item)
         if (path.is_absolute() or ".." in path.parts or path.parts[0] not in {"native","runtime","crates","tools"} or

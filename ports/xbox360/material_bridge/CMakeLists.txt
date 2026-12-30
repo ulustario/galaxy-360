@@ -1,0 +1,31 @@
+cmake_minimum_required(VERSION 3.25)
+project(galaxy_material_bridge LANGUAGES CXX)
+set(NEBULA_SOURCE "" CACHE PATH "Pinned code-only Nebula checkout")
+set(V4X_ROOT "" CACHE PATH "Pinned Vulkan4Xenon checkout")
+option(GALAXY_MATERIAL_HOST "Host contract regression, not GPU/PPC" OFF)
+if(NOT EXISTS "${NEBULA_SOURCE}/native/include/nebula_frame_list.h" OR
+   NOT EXISTS "${V4X_ROOT}/third_party/vulkan-headers/include/vulkan/vulkan.h")
+    message(FATAL_ERROR "Specify pinned NEBULA_SOURCE and V4X_ROOT")
+endif()
+find_program(GIT git REQUIRED)
+execute_process(COMMAND "${GIT}" -C "${NEBULA_SOURCE}" rev-parse HEAD OUTPUT_VARIABLE NEBULA_SHA
+    OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${GIT}" -C "${V4X_ROOT}" rev-parse HEAD OUTPUT_VARIABLE V4X_SHA
+    OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+if(NOT NEBULA_SHA STREQUAL "4f40d958b58e6d96e5063c68abd56e605c601869" OR
+   NOT V4X_SHA STREQUAL "077b5e2a6e1d2944922e1402c712b5e50bcc3740")
+    message(FATAL_ERROR "Wrong pinned ABI dependencies")
+endif()
+add_executable(galaxy_material_bridge_test material_bridge_test.cpp)
+target_compile_features(galaxy_material_bridge_test PRIVATE cxx_std_17)
+target_compile_options(galaxy_material_bridge_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+target_include_directories(galaxy_material_bridge_test PRIVATE
+    "${NEBULA_SOURCE}/native/include" "${V4X_ROOT}/third_party/vulkan-headers/include")
+if(GALAXY_MATERIAL_HOST)
+    enable_testing()
+    add_test(NAME galaxy_material_bridge_test COMMAND galaxy_material_bridge_test)
+elseif(COMMAND xsdk_add_xex AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    xsdk_add_xex(galaxy_material_bridge_test NAME "Galaxy material UBO bridge contract")
+else()
+    message(FATAL_ERROR "Use xsdk PPC32 or -DGALAXY_MATERIAL_HOST=ON")
+endif()
