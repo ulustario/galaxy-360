@@ -41,3 +41,5 @@ Il gate input/audio rimane **solo host**: non è una prova XAM/driver fisico né
 Documentazione: [math e ABI](docs/XSDK_NATIVE_AUDIT.md), [input/audio](docs/AUDIO_INPUT_XSDK.md), [NBSTORE](docs/ASSET_STORE_X360.md), [GPU](ports/xbox360/gpu_smoke/README.md).
 
 Pin: xsdk `6fc921789543ca47eb869419dfef9fac35912999`, V4X `077b5e2a6e1d2944922e1402c712b5e50bcc3740`, Nebula code-only `4f40d958b58e6d96e5063c68abd56e605c601869`, Xenia Canary `1abdb0b` (archivio verificato SHA-256). Workflow [Galaxy 360 open synthetic gates](https://github.com/ulustario/galaxy-360/actions/workflows/galaxy-xenon-gates.yml), esclusivamente ramo `xbox360-development`. Stato target: **pending**, non dichiarare funzionamento fino ai log effettivi. Cache solo toolchain installata e archivi nativi, artefatti di durata 7 giorni.
+
+Prima pipeline target avviata sul commit `fd40d9e911f91e0a5aa4c44d59958ef0e7ae3e2b`: [run 52786574537](https://github.com/ulustario/galaxy-360/actions/runs/52786574537). Al momento della registrazione è **in corso**; nessun esito PPC/Xenia ancora dichiarato. Aggiornamento del rapporto non rilancia la pipeline.
