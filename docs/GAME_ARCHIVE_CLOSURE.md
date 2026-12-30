@@ -47,7 +47,8 @@ semantica statica/distruttori completa rimane da verificare. Il gate non usa
 `__builtin_bit_cast` C di NebulaFormat sono memcpy di rappresentazione, non
 una conversione numerica.
 
-`-DGALAXY_GAME_GROUP=System` seleziona 87 TU vere; `all` richiede tutti i
+`-DGALAXY_GAME_GROUP=System` seleziona 87 TU vere; anche queste sono state
+compilate 87/87 con GCC14.2 host e l'archive ha 87 membri originali. `all` richiede tutti i
 sorgenti Game e gli include locali, e aggiunge i provider C descritti sopra.
 I gruppi non completi sono compile-only; l'archive all resta raw fino
 all'isolamento completo. Non inviare raw al link host.
@@ -74,3 +75,9 @@ Restano: compilazione reale PPC di gruppi via xsdk, archive completo (eventuali
 ulteriori errori di sorgente/ABI), audit effettivo delle dipendenze STL e
 lifetime statici, full title host provider link, avvio reale con dati
 legalmente forniti. Nessuna risorsa gioco è necessaria per il compile gate.
+
+La policy originale Clang `-Wno-c++11-narrowing` ha un equivalente esplicito
+GCC `-Wno-narrowing` per il solo C++: le tabelle legacy con -1 unsigned e flag
+bool numerici mantengono le conversioni (verificate ricompilando i tre TU reali
+AudBgmSetting, AudStageBgmTable e TripodBossKillerGeneraterCircle). Non sopprime
+errori di overload, puntatore, chiamate o formato.
