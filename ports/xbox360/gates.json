@@ -183,5 +183,41 @@
       "GALAXY_ARENA_VM PASS"
     ],
     "timeout": 180
+  },
+  {
+    "id": "site-draw",
+    "source": "ports/xbox360/material_bridge/site_draw_probe",
+    "target": "galaxy_site_draw",
+    "script": "ports/xbox360/test_guest_cpu.ps1",
+    "markers": [
+      "GALAXY_SITE_DRAW PASS"
+    ],
+    "nebula_paths": [
+      "native/include/nebula_frame_list.h",
+      "native/include/nebula_game_api.h",
+      "native/include/nebula_model.h",
+      "native/include/nebula_limits.h",
+      "runtime/src/render/materials/nebula_limits.hlsli",
+      "tools/test_driver/test_actions.h"
+    ],
+    "timeout": 120
+  },
+  {
+    "id": "site-state",
+    "source": "ports/xbox360/material_bridge/site_state_probe",
+    "target": "galaxy_site_state",
+    "script": "ports/xbox360/test_guest_cpu.ps1",
+    "markers": [
+      "GALAXY_SITE_STATE PASS"
+    ],
+    "nebula_paths": [
+      "native/include/nebula_frame_list.h",
+      "native/include/nebula_game_api.h",
+      "native/include/nebula_model.h",
+      "native/include/nebula_limits.h",
+      "runtime/src/render/materials/nebula_limits.hlsli",
+      "tools/test_driver/test_actions.h"
+    ],
+    "timeout": 120
   }
 ]

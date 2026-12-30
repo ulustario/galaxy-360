@@ -5,6 +5,9 @@
 #include "xam_provider.hpp"
 
 namespace galaxy::host::x360io {
+using OverlayVisible=bool (*)() noexcept;
+using OverlayKeySink=void (*)(std::uintptr_t) noexcept;
+void install_settings_hooks(OverlayVisible visible,OverlayKeySink sink) noexcept;
 bool start_input();
 galaxy::input::PlayerInput game_input(std::uint64_t frame,std::int32_t pointer_mode,
                                     std::uint8_t tilt_mode,bool active);

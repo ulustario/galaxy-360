@@ -180,7 +180,17 @@ jobs:
       - name: Compila i gate indipendenti
         id: gates
         shell: bash
-        run: python3 ports/xbox360/build_gates.py
+        run: |
+          python3 -B ports/xbox360/tools/resource_sampler.py --interval 12 --workspace "$PWD" \
+            --tsv "$RUNNER_TEMP/galaxy-build-resources.tsv" -- python3 ports/xbox360/build_gates.py
+      - name: Conserva telemetria risorse compilazione
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: galaxy-build-resource-telemetry
+          path: ${{ runner.temp }}/galaxy-build-resources.tsv
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Conserva XEX sintetici
         if: always() && steps.gates.outputs.matrix != '' && steps.gates.outputs.matrix != '{"include":[]}'
         uses: actions/upload-artifact@v4

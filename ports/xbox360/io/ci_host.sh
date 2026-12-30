@@ -25,9 +25,11 @@ pin_sparse "$work/nebula" keepvaibin/nebula 4f40d958b58e6d96e5063c68abd56e605c60
     '/runtime/src/pointer_control.cpp' '/runtime/src/tilt.cpp' \
     '/runtime/src/rumble.cpp' '/runtime/src/input/controls_engine.cpp' \
     '/runtime/src/input/live_controls_engine.cpp' '/runtime/src/native_audio.cpp' \
-    '/runtime/src/render/materials/nebula_limits.hlsli' '/tools/test_driver/test_actions.h'
+    '/runtime/src/render/materials/nebula_limits.hlsli' '/tools/test_driver/test_actions.h' \
+    '/native/host/host_main.cpp'
 pin_sparse "$work/xsdk" xenosworks/xsdk 6fc921789543ca47eb869419dfef9fac35912999 '/include/'
 pin_sparse "$work/sdl" xenosworks/SDL-xenon adb87a744ae056f1849718770cf198fa6c4899f9 '/include/'
+python3 -B "$here/stage_host_io.py" "$work/nebula" --check
 bash "$here/test_xam_host.sh" "$work/nebula" "$work/xsdk"
 bash "$here/test_audio_host.sh" "$work/nebula" "$work/xsdk" "$work/sdl"
 echo "GALAXY360_NATIVE_IO_HOST_CI_PASS"
