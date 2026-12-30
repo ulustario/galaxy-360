@@ -8,6 +8,7 @@ import sys
 import json
 import os
 import shutil
+from collections import Counter
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 PIN = "4f40d958b58e6d96e5063c68abd56e605c601869"
@@ -87,13 +88,28 @@ def main():
     toolbin = a.toolchain.resolve()/"bin"
     members = output(toolbin/"powerpc-xsdk-elf-ar", "t", archive).splitlines()
     inventory = json.loads((build/"game_inventory.json").read_text())
-    expected = sorted(pathlib.PurePosixPath(p).name+".o" for p in inventory["selected"])
-    if inventory["pin"] != PIN or inventory["selected_group"] != "all" or len(members) != 1600 or sorted(members) != sorted(expected + ["nebula_libc.c.o","native_math.c.o","native_libm.c.o","sincos_private.cpp.o"]):
-        raise ValueError("Archive members don't match original Game inventory plus four providers")
+    # CMake Generic xsdk emette .obj (non .o). Non normalizzare o
+    # scartare i duplicati: Material.cpp.obj compare due volte nel pin.
+    (build/"game_archive_members.txt").write_text("\n".join(members)+"\n")
+    expected = Counter(pathlib.PurePosixPath(p).name+".obj" for p in inventory["selected"])
+    expected.update(["nebula_libc.c.obj","native_math.c.obj","native_libm.c.obj","sincos_private.cpp.obj"])
+    actual = Counter(members)
+    if (inventory["pin"] != PIN or inventory["selected_group"] != "all"
+        or inventory["selected_count"] != 1596 or len(inventory["selected"]) != 1596
+        or len(members) != 1600 or actual != expected):
+        raise ValueError(f"Archive members don't match pinned Game + four providers: "
+                         f"count={len(members)} missing={dict(expected-actual)} extra={dict(actual-expected)}")
     arch = output(toolbin/"powerpc-xsdk-elf-objdump", "-f", archive)
+    (build/"game_archive_abi.txt").write_text(arch)
     architectures = re.findall(r"^architecture:\s*([^,]+),", arch, re.M)
     if len(architectures) != 1600 or not all(p.startswith("powerpc") for p in architectures):
         raise ValueError(f"Non-PowerPC archive members: {architectures}")
+    # Reuse the production isolation check: each raw member is relocatable
+    # ELF32 big-endian EM_PPC, non-LTO; not just a plausible basename.
+    sys.path.insert(0,str(ROOT/"scripts"))
+    from isolate_game_allocator import elf_members
+    if elf_members(archive) != 1600:
+        raise ValueError("PPC32 big-endian ELF member count differs")
     print(f"GALAXY_FULL_GAME_PPC_COMPILE PASS: 1596 original Game + 4 provider members, PowerPC, {archive.stat().st_size} bytes", flush=True)
 
     finished = []
