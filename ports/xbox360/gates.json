@@ -1,0 +1,8 @@
+[
+  {
+    "id": "gpu",
+    "source": "ports/xbox360/gpu_smoke",
+    "target": "galaxy_gpu_smoke",
+    "script": "ports/xbox360/gpu_smoke/test_xenia.ps1"
+  }
+]
