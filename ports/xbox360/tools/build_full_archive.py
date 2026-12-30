@@ -22,19 +22,28 @@ def run(*args, **kw):
 def output(*args):
     return run(*args, capture_output=True, text=True).stdout
 
-def select(metadata):
+HOST_PREFIXES=("runtime/include/","tools/test_driver/")
+HOST_EXTRAS={"native/host/host_main.cpp","runtime/src/crash_text_table.inc",
+             "runtime/src/texture_object_kinds.inc"} | {
+    f"runtime/src/{name}.cpp" for name in ("mod_plugins","luma","mods","texture_categories",
+      "dolphin_pack","mod_xml","atomic_file","save_files","crash_report","discord_presence",
+      "mii_import","mii_formats","pointer_control")}
+
+def select(metadata, native_host=False):
+    prefixes=PREFIXES+(HOST_PREFIXES if native_host else ())
+    extras=EXTRAS | (HOST_EXTRAS if native_host else set())
     selected = set()
     for line in metadata.splitlines():
         details, name = line.split("\t", 1)
         mode, kind, _ = details.split()
-        if name.startswith(PREFIXES) or name in EXTRAS:
+        if name.startswith(prefixes) or name in extras:
             if (kind != "blob" or mode not in {"100644", "100755"}
                 or pathlib.PurePosixPath(name).suffix not in {".c", ".cpp", ".h", ".hpp", ".inc", ".hlsli"}
                 or not re.fullmatch(r"[A-Za-z0-9_./-]+", name)
                 or ".." in pathlib.PurePosixPath(name).parts):
                 raise ValueError(f"Unexpected non-source entry: {name}")
             selected.add(name)
-    if len(selected) != 3254 or not EXTRAS <= selected:
+    if len(selected) != (3442 if native_host else 3254) or not extras <= selected:
         raise ValueError(f"Pinned Game1596 sparse tree inventory changed: {len(selected)}")
     if sum(p.startswith(PREFIXES[0]) and p.endswith((".c",".cpp")) for p in selected) != 1596:
         raise ValueError("Pinned Game source count changed")
@@ -47,6 +56,7 @@ def main():
     parser.add_argument("--toolchain", type=pathlib.Path, required=True)
     parser.add_argument("--v4x", type=pathlib.Path, required=True)
     parser.add_argument("--output", type=pathlib.Path, required=True)
+    parser.add_argument("--native-host", action="store_true", help="Also build actual common host missing-data gate")
     a = parser.parse_args()
     work = a.work.resolve()
     work.mkdir(parents=True, exist_ok=False)
@@ -55,8 +65,10 @@ def main():
     run("git", "clone", "--filter=blob:none", "--no-checkout", "--depth=1",
         "https://github.com/keepvaibin/nebula.git", source)
     run("git", "-C", source, "fetch", "--depth=1", "--filter=blob:none", "origin", PIN)
+    prefixes=PREFIXES+(HOST_PREFIXES if a.native_host else ())
+    extras=EXTRAS | (HOST_EXTRAS if a.native_host else set())
     selected = select(output("git", "-C", source, "ls-tree", "-r", PIN,
-        *[p.rstrip("/") for p in PREFIXES], *sorted(EXTRAS)))
+        *[p.rstrip("/") for p in prefixes], *sorted(extras)),a.native_host)
     run("git", "-C", source, "config", "core.sparseCheckout", "true")
     run("git", "-C", source, "config", "core.sparseCheckoutCone", "false")
     (source / ".git/info/sparse-checkout").write_text("".join("/"+p+"\n" for p in sorted(selected)))
@@ -76,12 +88,15 @@ def main():
     run(sys.executable, ROOT/"scripts/stage_sound_command_x360.py", "--stage", source)
     run(sys.executable, ROOT/"scripts/stage_game_audio_gcc_x360.py", "--stage", source)
     run(sys.executable, ROOT/"scripts/stage_game_gcc_x360.py", "--tree", source)
+    if a.native_host:
+        run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
     run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
         f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", f"-DV4X_ROOT={a.v4x.resolve()}",
         f"-DCMAKE_TOOLCHAIN_FILE={a.xsdk.resolve()/'cmake/xsdk.cmake'}",
         f"-DXSDK_TOOLCHAIN={a.toolchain.resolve()}", "-DCMAKE_BUILD_TYPE=Release",
         f"-DCMAKE_NM={a.toolchain.resolve()}/bin/powerpc-xsdk-elf-nm",
-        f"-DCMAKE_OBJCOPY={a.toolchain.resolve()}/bin/powerpc-xsdk-elf-objcopy")
+        f"-DCMAKE_OBJCOPY={a.toolchain.resolve()}/bin/powerpc-xsdk-elf-objcopy",
+        f"-DGALAXY_NATIVE_HOST_GATE={'ON' if a.native_host else 'OFF'}")
     run("cmake", "--build", build, "--target", "galaxy_raw_game", "--parallel", "4", "--", "-k", "0")
     archive = build/"libgalaxy_raw_game.a"
     toolbin = a.toolchain.resolve()/"bin"
@@ -98,10 +113,13 @@ def main():
 
     finished = []
     failed = []
-    for gate, target, marker in (
+    gate_specs = [
         ("full-game-attach", "galaxy_full_game_attach_test", "GALAXY_FULL_GAME_ATTACH_PPC PASS"),
         ("real-frame-site", "galaxy_real_frame_site_test", "GALAXY_REAL_FRAME_SITE PASS"),
-    ):
+    ]
+    if a.native_host:
+        gate_specs.append(("native-host-missing-data","galaxy_native_host_missing_data_test","GALAXY_NATIVE_HOST_MISSING_DATA PASS"))
+    for gate, target, marker in gate_specs:
         try:
             run("cmake", "--build", build, "--target", target, "--parallel", "4")
             xex = build/(target+".xex")
