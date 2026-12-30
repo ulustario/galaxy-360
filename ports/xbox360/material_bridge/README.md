@@ -1,6 +1,6 @@
 # Galaxy: primo bridge materiali UBO per Xenos
 
-Gate separato dal gioco e dal primo smoke GPU. Stato: quattro stage HLSL sintetici/adattati al sottogruppo semantico reale sono stati compilati con DXC in SPIR-V 1.0 e validati con spirv-val; le reflection reali confermano binding e offset dichiarati. Test C++ sintassi con gli header originali Nebula e Vulkan verificato. Il compilatore host xost non era costruito nell'ambiente locale (libxsc.so assente), quindi bundle nativo, esecuzione PPC e pixel del renderer restano **da verificare**.
+Gate separato dal gioco e dal primo smoke GPU. Stato: tutti e quattro gli stage HLSL sono stati compilati con DXC in SPIR-V 1.0, validati con spirv-val e abbassati nativamente da xost pinned; reflection e UBO conformi. Il bundle C/H originale sintetico è stato generato realmente, compilazione sintattica C superata. Test C++ host con header reali Nebula/Vulkan e UBSan **PASS**. Esecuzione PPC e pixel del renderer restano **da verificare**. Risultati e SHA in [VERIFICATION.md](VERIFICATION.md).
 
 ## Confine effettivo del renderer
 
