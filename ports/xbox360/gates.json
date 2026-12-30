@@ -79,5 +79,23 @@
     ],
     "stage": "native-asset-store",
     "timeout": 180
+  },
+  {
+    "id": "material-render",
+    "source": "ports/xbox360/material_bridge/render_probe",
+    "target": "galaxy_material_render",
+    "script": "ports/xbox360/material_bridge/render_probe/test_xenia.ps1",
+    "markers": [
+      "GALAXY_MATERIAL_RENDER PASS",
+      "GALAXY_MATERIAL_BUNDLE entries=4 matched=4",
+      "runtime_compiled=0 runtime_read=0"
+    ],
+    "nebula_paths": [
+      "native/include/nebula_frame_list.h",
+      "native/include/nebula_limits.h",
+      "runtime/src/render/materials/nebula_limits.hlsli"
+    ],
+    "stage": "material-render",
+    "timeout": 120
   }
 ]

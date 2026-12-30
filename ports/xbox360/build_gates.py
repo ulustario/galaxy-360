@@ -92,6 +92,14 @@ def build(gate,nebula_ready):
             commands[0].append(f"-DGALAXY_NEBULA_TREE={stage_native_asset_store(log)}")
         elif gate.get("nebula_paths"):
             commands[0].append(f"-DNEBULA_SOURCE={NEBULA}")
+        if gate.get("stage")=="material-render":
+            pack=TEMP/"galaxy-material-bundle"
+            if not (pack/"galaxy_material_bundle.c").is_file() or not (pack/"material_manifest.json").is_file() or not (pack/"bundle_verified.txt").is_file():
+                raise ValueError("Verified native material shader pack unavailable")
+            manifest=json.loads((pack/"material_manifest.json").read_text())
+            if manifest.get("spirv_only") is not False or len(manifest.get("shaders",[]))!=4 or any(not row.get("xenos_sha256") for row in manifest["shaders"]):
+                raise ValueError("Material shader pack not native/complete")
+            commands[0].append(f"-DGALAXY_MATERIAL_PACK={pack}")
         for cmd in commands:
             log.write(" ".join(cmd)+"\n")
             log.flush()
@@ -125,9 +133,11 @@ def main():
         if not isinstance(gate.get("markers",[]),list) or any(not isinstance(m,str) or not m for m in gate.get("markers",[])):
             raise ValueError("Invalid markers")
         if not isinstance(gate.get("nebula_paths",[]),list):raise ValueError("Invalid Nebula paths")
-        if gate.get("stage") not in {None,"native-asset-store"}:raise ValueError("Unknown gate staging")
+        if gate.get("stage") not in {None,"native-asset-store","material-render"}:raise ValueError("Unknown gate staging")
         if gate.get("stage")=="native-asset-store" and (gate["id"]!="native-asset-store" or set(gate.get("nebula_paths",[]))!=ASSET_STORE_HEADERS):
             raise ValueError("Native AssetStore stage requires exact pinned headers")
+        if gate.get("stage")=="material-render" and gate["id"]!="material-render":
+            raise ValueError("Material shader pack is only for material-render gate")
         if not isinstance(gate.get("apu",False),bool) or not isinstance(gate.get("timeout",120),int) or not 1<=gate.get("timeout",120)<=480:
             raise ValueError("Invalid guest options")
         seen.add(gate["id"])

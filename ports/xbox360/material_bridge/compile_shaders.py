@@ -72,7 +72,7 @@ def main():
                 sources.append(output)
             report["shaders"].append(row)
     if not a.spirv_only:
-        v4x.write_outputs(a.out/"galaxy_material_bundle",shaders,sources,"galaxy_material_bundle")
+        v4x.write_outputs(a.out/"galaxy_material_bundle",shaders,sources,"v4x_shader_bundle")
     (a.out/"material_manifest.json").write_text(json.dumps(report,indent=2)+"\n")
     print("GALAXY_MATERIAL_SPIRV PASS: 4 stages, exact singleton descriptor and UBO ABI")
     if not a.spirv_only:print("GALAXY_MATERIAL_XOST PASS: 4 native Xenos stages")

@@ -91,6 +91,72 @@ jobs:
         with:
           path: ${{ runner.temp }}/galaxy-native-libs
           key: galaxy-libs-ubuntu24-6fc921789543ca47eb869419dfef9fac35912999-077b5e2a6e1d2944922e1402c712b5e50bcc3740-v1
+      - name: Ripristina soli compilatori host shader pinned
+        id: material-tools-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/galaxy-material-tools
+          key: galaxy-material-host-ubuntu24-x64-xsdk6fc921-xscb29be934-dxcf2213da1-v1
+      - name: Prepara compilatori shader host (senza ricompilare PowerPC)
+        id: material-tools
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sudo apt-get install -y spirv-tools
+          tools="$RUNNER_TEMP/galaxy-material-tools"
+          dxc="$RUNNER_TEMP/galaxy-dxc"
+          mkdir -p "$tools" "$dxc" "$RUNNER_TEMP/xsdk/build/host"
+          archive="$tools/linux_dxc_2025_07_14.x86_64.tar.gz"
+          sha=f2213da1fc99dc8778c8823078e16ba97c7f80f86a1d4520ab1adf4b462bc48c
+          if ! test -s "$archive" || ! printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -; then
+            curl -fL --retry 3 'https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2505.1/linux_dxc_2025_07_14.x86_64.tar.gz' -o "$archive"
+          fi
+          printf '%s  %s\n' "$sha" "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$dxc"
+          "$dxc/bin/dxc" --version
+          check_xsc() {
+            python3 -c 'import ctypes,sys; f=ctypes.CDLL(sys.argv[1]).xsdk_xsc_version; f.restype=ctypes.c_char_p; assert f()==b"b29be934ad906744"' "$1"
+          }
+          if test -f "$tools/libxsc.so" && check_xsc "$tools/libxsc.so"; then
+            cp "$tools/libxsc.so" "$RUNNER_TEMP/xsdk/build/host/libxsc.so"
+          else
+            make -C "$RUNNER_TEMP/xsdk" -j4 build/host/libxsc.so
+            check_xsc "$RUNNER_TEMP/xsdk/build/host/libxsc.so"
+            cp "$RUNNER_TEMP/xsdk/build/host/libxsc.so" "$tools/"
+          fi
+      - name: Conserva compiler host verificati
+        if: steps.material-tools.outcome == 'success' && steps.material-tools-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/galaxy-material-tools
+          key: galaxy-material-host-ubuntu24-x64-xsdk6fc921-xscb29be934-dxcf2213da1-v1
+      - name: Compila quattro shader sintetici e bundle Xenos
+        id: material-pack
+        if: steps.material-tools.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/galaxy-gate-logs"
+          python3 ports/xbox360/material_bridge/compile_shaders.py \
+            --dxc "$RUNNER_TEMP/galaxy-dxc/bin/dxc" --spirv-val /usr/bin/spirv-val --spirv-dis /usr/bin/spirv-dis \
+            --xsdk "$RUNNER_TEMP/xsdk" --v4x "$RUNNER_TEMP/v4x" --out "$RUNNER_TEMP/galaxy-material-bundle" \
+            2>&1 | tee "$RUNNER_TEMP/galaxy-gate-logs/material-pack.log"
+          nm_check="$RUNNER_TEMP/galaxy-material-bundle/bundle.o"
+          gcc -std=gnu17 -Wall -Wextra -Werror -I"$RUNNER_TEMP/v4x/include" -I"$RUNNER_TEMP/v4x/third_party/vulkan-headers/include" \
+            -c "$RUNNER_TEMP/galaxy-material-bundle/galaxy_material_bundle.c" -o "$nm_check"
+          nm -g "$nm_check" | grep ' D v4x_shader_bundle$'
+          rm "$nm_check"
+          printf 'native bundle, default symbol verified\n' > "$RUNNER_TEMP/galaxy-material-bundle/bundle_verified.txt"
+      - name: Conserva bundle sintetico (artifact, non cache)
+        if: steps.material-pack.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: galaxy-material-bundle
+          path: ${{ runner.temp }}/galaxy-material-bundle/
+          retention-days: 7
+          if-no-files-found: error
       - name: Compila i gate indipendenti
         id: gates
         shell: bash
