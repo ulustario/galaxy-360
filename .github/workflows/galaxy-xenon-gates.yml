@@ -6,6 +6,7 @@ on:
       - '.github/workflows/galaxy-xenon-gates.yml'
       - 'ports/xbox360/**'
       - 'tools/xsdk-*/**'
+      - 'tests/**'
 permissions:
   contents: read
 concurrency:
