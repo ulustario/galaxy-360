@@ -3,6 +3,24 @@
     "id": "gpu",
     "source": "ports/xbox360/gpu_smoke",
     "target": "galaxy_gpu_smoke",
-    "script": "ports/xbox360/gpu_smoke/test_xenia.ps1"
+    "script": "ports/xbox360/gpu_smoke/test_xenia.ps1",
+    "markers": [
+      "GALAXY_GPU OFFSCREEN PASS"
+    ]
+  },
+  {
+    "id": "math",
+    "source": "tools/xsdk-math-probe",
+    "target": "galaxy_nebula_math_probe",
+    "script": "ports/xbox360/test_guest_cpu.ps1",
+    "markers": [
+      "GALAXY_NEBULA_NATIVE_MATH PASS: matrix ABI, aliases, inverse, quaternion"
+    ],
+    "nebula_paths": [
+      "native/include/nebula_types.h",
+      "native/math/include/nebula_math.h",
+      "native/math/src/nebula_math.c"
+    ],
+    "timeout": 120
   }
 ]
