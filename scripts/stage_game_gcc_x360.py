@@ -34,10 +34,41 @@ def stage_screen(tree):
         p.write_text(s)
     print('GALAXY_GAME_GCC_GALAXYMAP_STAGE PASS')
 
+def stage_abstract_bases(tree):
+    # Queste basi non vengono mai istanziate: tutte le forme/oggetti reali
+    # ridefiniscono i metodi. Le dichiarazioni non-pure puntavano a corpi
+    # inesistenti e GCC emette la vtable della base nel costruttore O0.
+    # Esplicitare l'astrazione evita di inventare una implementazione vuota.
+    changes=(
+        ('native/petari/include/Game/AreaObj/AreaForm.hpp',
+         ('virtual void init(const TableIter&);','virtual bool isInVolume(const Vec3f&) const;'),
+         ('virtual void init(const TableIter&)=0;','virtual bool isInVolume(const Vec3f&) const=0;')),
+        ('native/petari/include/Game/MapObj/SimpleBreakableObj.hpp',
+         ('virtual void control() override;',),
+         ('virtual void control() override=0;',))
+    )
+    for rel,olds,news in changes:
+        p=tree/rel;s=p.read_text()
+        # SimpleBreakableObj.hpp ha una seconda override concreta con la
+        # stessa firma: applicare solo alla sottoclasse base delimitata.
+        if rel.endswith('SimpleBreakableObj.hpp'):
+            before,sep,after=s.partition('class SimpleBreakableObj : public SimpleBreakableObjBase')
+            if not sep:raise ValueError('classe concreta SimpleBreakableObj assente')
+            fragment=before
+        else:
+            fragment,sep,after=s,'',''
+        for old,new in zip(olds,news):
+            if fragment.count(old)==1 and new not in fragment:fragment=fragment.replace(old,new,1)
+            elif fragment.count(new)!=1 or old in fragment:raise ValueError('anchor abstract base inatteso '+rel)
+        out=fragment+sep+after
+        if out!=s:p.write_text(out)
+    print('GALAXY_GAME_GCC_ABSTRACT_BASES_STAGE PASS')
+
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     p.add_argument('--tree',type=Path,required=True)
-    p.add_argument('--group',choices=('all','MapObj','Screen'),default='all')
+    p.add_argument('--group',choices=('all','MapObj','Screen','AreaObj'),default='all')
     a=p.parse_args();tree=a.tree.resolve()
     if a.group in ('all','MapObj'):stage_mapobj(tree)
     if a.group in ('all','Screen'):stage_screen(tree)
+    if a.group in ('all','MapObj','AreaObj'):stage_abstract_bases(tree)
