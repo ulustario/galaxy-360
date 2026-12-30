@@ -51,3 +51,9 @@ Provider `galaxy_native_math` dal commit `300313ea17ba7ffaea1276b4102cb4418a260d
 ### Bridge materiali GPU (integrazione preparata)
 
 Commit provider `8078af7104039aeb1cf56bcef8a3dcc5f31c38de`. Gate `material-bridge` verifica il contratto CPU dei dati/draw rigid ONE_MATRIX e UBO con header reali Nebula/V4X e descrittore simulato; **non** disegna, non conferma pixel né hardware. L'agente ha validato quattro stage SPIR-V 1.0; la traduzione Xenos via xost e un vero VkPipeline restano da verificare. Manifest aggiunge solo tre file sorgente/header esatti, estendendo allowlist code-only a `.hlsli`; nessun download di asset. Marker `GALAXY_MATERIAL_UBO PASS` e status0 in attesa di PPC/Xenia.
+
+### AssetStore nativo reale (integrazione preparata)
+
+Provider `b8d9fff0ff9c49f2b4696b389ee0813b0ee4b3ab`: vero API AssetStore Nebula, indice bounded LE, FILE seek e ownership. Test host ASan/UBSan PASS anche con file sparse oltre 4 GiB; il gate PPC usa fixture piccola e non presume FATX >4 GiB. La preparazione `native-asset-store` copia soltanto i due header originali pinned (`asset_store.h`, `store_version.inc` versione 18) in un tree privato, invoca lo staging `--header-only`, lascia intatto il checkout di matematica/materiale e compila mediante `GALAXY_NEBULA_TREE`. Target xsdk e marker `GALAXY_NATIVE_ASSET_STORE PASS` **pending**; `off_t` del target e integrazione nei caller da verificare.
+
+Verifica dell'integrazione prima di pubblicare: `PRIVATE_NATIVE_STAGE PASS` (hash dei due header condivisi invariato) e `GALAXY_NATIVE_ASSET_STORE PASS` con la vera implementazione staged, GCC C++17 Werror + ASan/UBSan, fixture host sparse >4 GiB. La preparazione è funzionale su host; compilazione e runtime PPC restano da verificare.

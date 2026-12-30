@@ -35,7 +35,7 @@ def prepare_nebula(paths):
         path=pathlib.PurePosixPath(item)
         if (path.is_absolute() or ".." in path.parts or path.parts[0] not in {"native","runtime","crates","tools"} or
             not re.fullmatch(r"[A-Za-z0-9_./-]+",item) or
-            (path.suffix not in suffixes and path.name!="CMakeLists.txt")):
+            (path.suffix not in suffixes and path.name!="CMakeLists.txt" and item!="runtime/include/galaxy/store_version.inc")):
             raise ValueError(f"Nebula dependency not an exact source file: {item}")
     subprocess.run(["git","clone","--filter=blob:none","--no-checkout","--depth=1",
                     "https://github.com/keepvaibin/nebula.git",str(NEBULA)],check=True)
@@ -54,6 +54,22 @@ def prepare_nebula(paths):
     if seen!=set(paths) or any((NEBULA/p).is_symlink() for p in paths):
         raise ValueError(f"Nebula sparse checkout differs from requested source files: {seen^set(paths)}")
     print("Nebula pinned code-only checkout:",actual,len(seen),"files")
+ASSET_STORE_HEADERS={"runtime/include/galaxy/asset_store.h","runtime/include/galaxy/store_version.inc"}
+
+def stage_native_asset_store(log):
+    # La fixture usa solo l'header originale; non modificare il checkout pinned
+    # condiviso con matematica e materiale. Non applicare le patch generali.
+    stage=TEMP/"galaxy-native-asset-store-stage"
+    (stage/"runtime/src").mkdir(parents=True,exist_ok=False)
+    for rel in ASSET_STORE_HEADERS:
+        dest=stage/rel
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(NEBULA/rel,dest)
+    subprocess.run([sys.executable,str(ROOT/"scripts/stage_asset_store_x360.py"),
+                    "--tree",str(stage),"--repo",str(ROOT),"--header-only"],
+                    stdout=log,stderr=subprocess.STDOUT,check=True)
+    return stage
+
 def build(gate,nebula_ready):
     name=gate["id"]
     target=gate["target"]
@@ -72,7 +88,9 @@ def build(gate,nebula_ready):
              f"-DXSDK_TOOLCHAIN={prefix}",f"-DV4X_ROOT={TEMP/'v4x'}","-DCMAKE_BUILD_TYPE=Release"],
             ["cmake","--build",str(work),"--target",target],
         ]
-        if gate.get("nebula_paths"):
+        if gate.get("stage")=="native-asset-store":
+            commands[0].append(f"-DGALAXY_NEBULA_TREE={stage_native_asset_store(log)}")
+        elif gate.get("nebula_paths"):
             commands[0].append(f"-DNEBULA_SOURCE={NEBULA}")
         for cmd in commands:
             log.write(" ".join(cmd)+"\n")
@@ -98,7 +116,7 @@ def main():
     seen=set()
     for gate in gates:
         required={"id","source","target","script"}
-        if not required<=set(gate) or set(gate)-required-{"markers","nebula_paths","apu","timeout"}:
+        if not required<=set(gate) or set(gate)-required-{"markers","nebula_paths","apu","timeout","stage"}:
             raise ValueError(f"Malformed gate: {gate}")
         if (not re.fullmatch(r"[a-z0-9][a-z0-9_-]*",gate["id"]) or
             not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*",gate["target"]) or
@@ -107,6 +125,9 @@ def main():
         if not isinstance(gate.get("markers",[]),list) or any(not isinstance(m,str) or not m for m in gate.get("markers",[])):
             raise ValueError("Invalid markers")
         if not isinstance(gate.get("nebula_paths",[]),list):raise ValueError("Invalid Nebula paths")
+        if gate.get("stage") not in {None,"native-asset-store"}:raise ValueError("Unknown gate staging")
+        if gate.get("stage")=="native-asset-store" and (gate["id"]!="native-asset-store" or set(gate.get("nebula_paths",[]))!=ASSET_STORE_HEADERS):
+            raise ValueError("Native AssetStore stage requires exact pinned headers")
         if not isinstance(gate.get("apu",False),bool) or not isinstance(gate.get("timeout",120),int) or not 1<=gate.get("timeout",120)<=480:
             raise ValueError("Invalid guest options")
         seen.add(gate["id"])

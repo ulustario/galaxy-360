@@ -63,5 +63,20 @@
       "runtime/src/render/materials/nebula_limits.hlsli"
     ],
     "timeout": 120
+  },
+  {
+    "id": "native-asset-store",
+    "source": "ports/xbox360/native_asset_store_probe",
+    "target": "galaxy_native_asset_store_test",
+    "script": "ports/xbox360/test_guest_cpu.ps1",
+    "markers": [
+      "GALAXY_NATIVE_ASSET_STORE PASS"
+    ],
+    "nebula_paths": [
+      "runtime/include/galaxy/asset_store.h",
+      "runtime/include/galaxy/store_version.inc"
+    ],
+    "stage": "native-asset-store",
+    "timeout": 180
   }
 ]
