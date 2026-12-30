@@ -39,12 +39,17 @@ endif()
             raise ValueError('Comando packaging finale CMake inatteso')
         s=s.rstrip()+'\nendif()\n'
     else:
-        if s.count('galaxy_link_isolated_game(nebula_x360 "${NEBULA_X360_GAME_OBJECTS}")')!=1:
+        if sum(s.count(x) for x in ('galaxy_link_isolated_game(nebula_x360 "${NEBULA_X360_GAME_OBJECTS}")','galaxy_link_isolated_game(nebula_x360 "${NEBULA_X360_GAME_OBJECTS}" FULL_CRT)'))!=1:
             raise ValueError('Wiring Galaxy xsdk non valido')
+    # Full title: anche il CRT/libm deve restare confinato nel game archive.
+    if 'galaxy_link_isolated_game(nebula_x360 "${NEBULA_X360_GAME_OBJECTS}" FULL_CRT)' not in s:
+        s=one(s,'galaxy_link_isolated_game(nebula_x360 "${NEBULA_X360_GAME_OBJECTS}")',
+            'galaxy_link_isolated_game(nebula_x360 "${NEBULA_X360_GAME_OBJECTS}" FULL_CRT)')
     # Il helper cerca lo script in ../../scripts sia nel repository port,
     # sia nel checkout Nebula trasformato.
     scripts=tree/'scripts';scripts.mkdir(parents=True,exist_ok=True)
     shutil.copyfile(repo/'scripts/isolate_game_allocator.py',scripts/'isolate_game_allocator.py')
+    shutil.copyfile(repo/'scripts/isolate_game_crt.py',scripts/'isolate_game_crt.py')
     shutil.copyfile(repo/'ports/xbox360/game_allocator_link.cmake',file.parent/'game_allocator_link.cmake')
     file.write_text(s)
 
