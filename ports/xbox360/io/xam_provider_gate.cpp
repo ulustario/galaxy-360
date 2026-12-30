@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Host gate: SOLO le chiamate XAM hardware sono mock; LiveControlsEngine e rumble sono originali.
 #include "xam_provider.hpp"
+#include "settings_router.hpp"
+#include "host_io_exit.hpp"
 #include <xsdk/kernel.h>
 #include <atomic>
 #include <chrono>
@@ -68,6 +70,35 @@ int main(){
     if(!wait_motor(1,true))return 10;
     watch.shutdown();watch.shutdown();
     if(motor[1].load()!=0)return 11;
+    // Stesso helper overlay ora chiamato dal bridge host_main.
+    SettingsRouter settings;
+    InputDevices ui{};
+    ui.packets[1].connected=true;
+    ui.packets[1].buttons=settings_pad::kChord;
+    auto chord=settings.route(ui,false,10);
+    if(chord.key_count!=1||chord.keys[0]!=settings_pad::kKeyToggle||
+       !chord.game_neutral||ui.packets[1].buttons!=0||!ui.packets[1].connected)return 12;
+    ui.packets[1].buttons=settings_pad::kA;
+    auto accept=settings.route(ui,true,20);
+    if(accept.key_count!=1||accept.keys[0]!=settings_pad::kKeyAccept||!accept.game_neutral)return 13;
+    ui.packets[1].buttons=settings_pad::kA;
+    auto hidden=settings.route(ui,false,21);
+    if(hidden.game_buttons||ui.packets[1].buttons)return 14;
+    ui.packets[1].buttons=0;(void)settings.route(ui,false,22);
+    ui.packets[1].buttons=settings_pad::kA;
+    auto released=settings.route(ui,false,23);
+    if(released.game_buttons!=settings_pad::kA||ui.packets[1].buttons!=settings_pad::kA)return 15;
+    // Quiescenza: un worker richiede uscita, il main NON termina finche'
+    // manca il punto sicuro. Il bit restart non va perso da richiesta successiva.
+    HostExitGate exit;exit.set_owner();exit.begin_game();
+    std::atomic<bool> worker_owner{true};
+    std::thread request([&]{worker_owner.store(exit.is_owner());exit.request(true);});
+    request.join();exit.request(false);
+    if(!exit.is_owner()||worker_owner.load()||!exit.requested()||!exit.restart()||
+        exit.await_game(std::chrono::milliseconds(2)))return 16;
+    std::thread game([&]{exit.game_quiescent();});game.join();
+    if(!exit.await_game(std::chrono::milliseconds(30)))return 17;
+    std::puts("GALAXY360_HOST_IO_EXIT_OVERLAY_PASS");
     std::puts("GALAXY360_XAM_PROVIDER_PASS");
     return 0;
 }
