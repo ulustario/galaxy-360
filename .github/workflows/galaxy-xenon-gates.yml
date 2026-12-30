@@ -88,9 +88,10 @@ jobs:
           retention-days: 7
   build-gates:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 155
     outputs:
       matrix: ${{ steps.gates.outputs.matrix }}
+      full_matrix: ${{ steps.full_archive.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
       - name: Dipendenze open toolchain
@@ -277,27 +278,37 @@ jobs:
         run: |
           python3 -B ports/xbox360/tools/resource_sampler.py --interval 12 --workspace "$PWD" \
             --tsv "$RUNNER_TEMP/galaxy-build-resources.tsv" -- python3 ports/xbox360/build_gates.py
-      - name: Compila archivio originale System87 (compile-only, no XEX)
+      - name: Compila archivio completo Game1596 e i due gate indipendenti
+        id: full_archive
         if: always() && steps.gates.outcome != 'skipped'
         shell: bash
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/galaxy-gate-logs"
           python3 -B ports/xbox360/tools/resource_sampler.py --interval 12 --workspace "$PWD" \
-            --tsv "$RUNNER_TEMP/galaxy-system-resources.tsv" -- python3 ports/xbox360/tools/build_system_archive.py \
-            --work "$RUNNER_TEMP/galaxy-system-archive" --xsdk "$RUNNER_TEMP/xsdk" --toolchain "$RUNNER_TEMP/xsdk-gcc" \
-            2>&1 | tee "$RUNNER_TEMP/galaxy-gate-logs/game-system.log"
-          grep -Fq 'GALAXY_GAME_CRT_HOST PASS' "$RUNNER_TEMP/galaxy-gate-logs/game-system.log"
-          grep -Fq 'GALAXY_GAME_SYSTEM_PPC_COMPILE PASS' "$RUNNER_TEMP/galaxy-gate-logs/game-system.log"
-      - name: Conserva inventario System e telemetria
+            --tsv "$RUNNER_TEMP/galaxy-full-resources.tsv" -- python3 ports/xbox360/tools/build_full_archive.py \
+            --work "$RUNNER_TEMP/galaxy-full-archive" --xsdk "$RUNNER_TEMP/xsdk" --toolchain "$RUNNER_TEMP/xsdk-gcc" \
+            --v4x "$RUNNER_TEMP/v4x" --output "$RUNNER_TEMP/galaxy-full-xex" \
+            2>&1 | tee "$RUNNER_TEMP/galaxy-gate-logs/game-full.log"
+          grep -Fq 'GALAXY_GAME_CRT_HOST PASS' "$RUNNER_TEMP/galaxy-gate-logs/game-full.log"
+          grep -Fq 'GALAXY_FULL_GAME_PPC_COMPILE PASS' "$RUNNER_TEMP/galaxy-gate-logs/game-full.log"
+      - name: Conserva inventario completo e telemetria
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: galaxy-system-archive-diagnostics
+          name: galaxy-full-archive-diagnostics
           path: |
-            ${{ runner.temp }}/galaxy-system-archive/build/game_inventory.json
-            ${{ runner.temp }}/galaxy-system-resources.tsv
+            ${{ runner.temp }}/galaxy-full-archive/build/game_inventory.json
+            ${{ runner.temp }}/galaxy-full-resources.tsv
           if-no-files-found: ignore
+          retention-days: 7
+      - name: Conserva XEX completi senza dati gioco
+        if: always() && steps.full_archive.outputs.matrix != '' && steps.full_archive.outputs.matrix != '{"include":[]}'
+        uses: actions/upload-artifact@v4
+        with:
+          name: galaxy-full-xex
+          path: ${{ runner.temp }}/galaxy-full-xex/
+          if-no-files-found: error
           retention-days: 7
       - name: Conserva telemetria risorse compilazione
         if: always()
@@ -337,6 +348,65 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: galaxy-open-xex
+          path: guest
+      - name: Cache archivio Xenia verificato
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/galaxy-xenia-cache
+          key: galaxy-xenia-canary-win64-1abdb0b-43204eb2-v1
+      - name: Scarica e verifica Xenia Canary
+        shell: pwsh
+        run: |
+          $cache=Join-Path $env:RUNNER_TEMP 'galaxy-xenia-cache'
+          New-Item -ItemType Directory -Force $cache | Out-Null
+          $archive=Join-Path $cache 'xenia_canary_windows.7z'
+          if (!(Test-Path $archive)) {
+            Invoke-WebRequest 'https://github.com/ulustario/Jet2/releases/download/tools-xenia-canary-1abdb0b/xenia_canary_windows.7z' -OutFile $archive
+          }
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '43204eb2fcf12c8e0ffaca3c2fa9f399f4f00bc8ef689b8c30f1d4d5ab18c3b3') {
+            Remove-Item $archive -Force
+            throw 'Xenia SHA256 mismatch'
+          }
+      - name: Esegui guest e oracolo specifico del gate
+        shell: pwsh
+        env:
+          GATE_ID: ${{ matrix.id }}
+          GATE_XEX: ${{ matrix.xex }}
+          GATE_SCRIPT: ${{ matrix.script }}
+          GATE_MARKERS: ${{ toJSON(matrix.markers) }}
+          GATE_APU: ${{ matrix.apu }}
+          GATE_TIMEOUT: ${{ matrix.timeout }}
+        run: |
+          $archive=Join-Path $env:RUNNER_TEMP 'galaxy-xenia-cache\xenia_canary_windows.7z'
+          $out=Join-Path $env:RUNNER_TEMP 'galaxy-guest-result'
+          $xex=Join-Path 'guest' "$env:GATE_ID\$env:GATE_XEX"
+          & (Join-Path $PWD $env:GATE_SCRIPT) -Xex $xex -Archive $archive -Output $out
+      - name: Conserva soltanto log e pixel guest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: galaxy-xenia-${{ matrix.id }}-logs
+          path: |
+            ${{ runner.temp }}/galaxy-guest-result/xenia.log
+            ${{ runner.temp }}/galaxy-guest-result/game/*.log
+            ${{ runner.temp }}/galaxy-guest-result/game/*.ppm
+          if-no-files-found: ignore
+          retention-days: 7
+
+  full-guest-gates:
+    needs: build-gates
+    if: always() && needs.build-gates.outputs.full_matrix != '' && needs.build-gates.outputs.full_matrix != '{"include":[]}'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.build-gates.outputs.full_matrix) }}
+    name: xenia-${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: galaxy-full-xex
           path: guest
       - name: Cache archivio Xenia verificato
         uses: actions/cache@v4
