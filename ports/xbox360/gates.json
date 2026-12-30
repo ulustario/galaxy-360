@@ -32,5 +32,21 @@
       "GALAXY_NBSTORE_LE PASS: NBSTORE v18, unaligned index, offsets >4 GiB, bounded read and malformed rejection"
     ],
     "timeout": 120
+  },
+  {
+    "id": "native-math",
+    "source": "ports/xbox360/native_math",
+    "target": "galaxy_nebula_math_closure",
+    "script": "ports/xbox360/test_guest_cpu.ps1",
+    "markers": [
+      "GALAXY_NEBULA_MATH_CLOSURE PASS: scoped libm, C/C++ ABI, rotation, slerp, perspective"
+    ],
+    "nebula_paths": [
+      "native/include/nebula_types.h",
+      "native/math/include/nebula_math.h",
+      "native/math/src/nebula_math.c",
+      "native/math/src/nebula_libm.c"
+    ],
+    "timeout": 120
   }
 ]

@@ -43,3 +43,7 @@ Documentazione: [math e ABI](docs/XSDK_NATIVE_AUDIT.md), [input/audio](docs/AUDI
 Pin: xsdk `6fc921789543ca47eb869419dfef9fac35912999`, V4X `077b5e2a6e1d2944922e1402c712b5e50bcc3740`, Nebula code-only `4f40d958b58e6d96e5063c68abd56e605c601869`, Xenia Canary `1abdb0b` (archivio verificato SHA-256). Workflow [Galaxy 360 open synthetic gates](https://github.com/ulustario/galaxy-360/actions/workflows/galaxy-xenon-gates.yml), esclusivamente ramo `xbox360-development`. Stato target: **pending**, non dichiarare funzionamento fino ai log effettivi. Cache solo toolchain installata e archivi nativi, artefatti di durata 7 giorni.
 
 Prima pipeline target avviata sul commit `fd40d9e911f91e0a5aa4c44d59958ef0e7ae3e2b`: [run 52786574537](https://github.com/ulustario/galaxy-360/actions/runs/52786574537). Al momento della registrazione è **in corso**; nessun esito PPC/Xenia ancora dichiarato. Aggiornamento del rapporto non rilancia la pipeline.
+
+### Provider statico math/libm (integrazione preparata)
+
+Provider `galaxy_native_math` dal commit `300313ea17ba7ffaea1276b4102cb4418a260db7`, sorgenti Nebula fissati e letti code-only (due TU C reali, libm isolata). Il test host UBSan già superato dall'agente; primo gate PPC32 C/C++ `native-math` ancora **pending**. Aggiunta al manifest distinta dal precedente test ampio di angoli e matrici, nessuna duplicazione del medesimo target. Nessun nuovo workflow avviato finché il primo run non è concluso.
