@@ -109,7 +109,7 @@ def build(gate,nebula_ready):
             if not sdl or not (pathlib.Path(sdl)/"SDL3Config.cmake").is_file():
                 raise ValueError("Verified pinned target SDL3 unavailable")
             commands[0].append(f"-DSDL3_DIR={sdl}")
-        if name in {"petari-math","game-math-util"}:
+        if name in {"petari-math","game-math-util","kcollision"}:
             commands[0] += [f"-DCMAKE_NM={prefix}/bin/powerpc-xsdk-elf-nm",
                             f"-DCMAKE_OBJCOPY={prefix}/bin/powerpc-xsdk-elf-objcopy"]
         for cmd in commands:
