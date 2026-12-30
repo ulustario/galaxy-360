@@ -77,3 +77,6 @@ Seconda pipeline sul commit `35023ef9464e3b826c83f43c8af52e00226b2687`: [run 527
 - Material bridge CPU PASS, anche i tre gate iniziali PASS. [Bundle Xenos](https://github.com/ulustario/galaxy-360/actions/runs/52792398809/artifacts/18258396595) generato e oggetto C compilato. [Diagnostica](https://github.com/ulustario/galaxy-360/actions/runs/52792398809/artifacts/18258067260): solo `-Werror=misleading-indentation` in helper `ok()`, riga25, material_render_probe.cpp. Correzione di stile in corso, nessun errore di shader o rendering runtime osservato.
 - Provider audio/input nativo ancora su ramo isolato `e0f0da0`: entrambi i test host effettivi uscita0, controller XAM e shutdown callback con un render, una submit, 48 kHz nativi; target ancora da integrare.
 
+
+## Campagna 3 — 30 dicembre, 17:35 CET
+[Correzione fd0ce39b](https://github.com/ulustario/galaxy-360/commit/fd0ce39b60220e15126cca2c75ed4d11d25bd36c): solo parentesi graffe e nuove righe per eliminare l'avviso GCC15 in `ok()`; `-Werror` mantenuto. [Run 52793199372](https://github.com/ulustario/galaxy-360/actions/runs/52793199372) in corso. Moduli ulteriori (I/O audio/controller e arene native) restano su rami di lavoro, test distinti.
