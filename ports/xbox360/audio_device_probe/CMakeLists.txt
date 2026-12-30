@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.25)
+project(galaxy_audio_provider_probe C CXX)
+if(NOT COMMAND xsdk_add_xex)
+  message(FATAL_ERROR "Richiesto toolchain XSDK PowerPC")
+endif()
+if(NOT NEBULA_SOURCE)
+  message(FATAL_ERROR "Richiesto repository Nebula code-only pinned via NEBULA_SOURCE")
+endif()
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+# SDL3_DIR deve puntare a SDL-xenon statico e allo stesso XSDK.
+if(NOT SDL3_DIR)
+  message(FATAL_ERROR "Richiesto SDL3_DIR di SDL-xenon statico target, non SDL host")
+endif()
+find_package(SDL3 REQUIRED CONFIG NO_CMAKE_FIND_ROOT_PATH)
+set(stage "${CMAKE_CURRENT_BINARY_DIR}/native_audio_stage")
+execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/stage_probe.py"
+    --source "${NEBULA_SOURCE}" --out "${stage}" COMMAND_ERROR_IS_FATAL ANY)
+add_executable(galaxy_audio_provider_probe probe.cpp
+    "../io/audio_device_xsdk.cpp" "${stage}/native_null_audio.cpp")
+target_compile_features(galaxy_audio_provider_probe PRIVATE cxx_std_20)
+target_compile_definitions(galaxy_audio_provider_probe PRIVATE NEBULA_XBOX360=1)
+target_compile_options(galaxy_audio_provider_probe PRIVATE -ffunction-sections -fdata-sections)
+target_include_directories(galaxy_audio_provider_probe PRIVATE
+    "${stage}/include" "${NEBULA_SOURCE}/runtime/include" "${NEBULA_SOURCE}/native/include" "../io")
+target_link_libraries(galaxy_audio_provider_probe PRIVATE SDL3::SDL3-static)
+target_link_options(galaxy_audio_provider_probe PRIVATE -Wl,--gc-sections)
+xsdk_add_xex(galaxy_audio_provider_probe NAME "Galaxy native audio output")
