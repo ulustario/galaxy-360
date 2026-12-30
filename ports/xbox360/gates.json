@@ -97,5 +97,43 @@
     ],
     "stage": "material-render",
     "timeout": 120
+  },
+  {
+    "id": "petari-math",
+    "source": "ports/xbox360/petari_math",
+    "target": "galaxy_petari_math_probe",
+    "script": "ports/xbox360/test_guest_cpu.ps1",
+    "markers": [
+      "GALAXY_PETARI_MATH PASS: original particle and rail objects, Hermite, geometry private libm"
+    ],
+    "nebula_paths": [
+      "native/include/nebula_types.h",
+      "native/math/include/nebula_math.h",
+      "native/math/include/nebula_geometry.hpp",
+      "native/math/include/math_types.hpp",
+      "native/math/src/nebula_math.c",
+      "native/math/src/nebula_libm.c",
+      "native/petari/src/Game/Particle/ParticleMath.cpp",
+      "native/petari/src/Game/Map/RailPart.cpp",
+      "native/petari/include/Game/Particle/ParticleMath.hpp",
+      "native/petari/include/Game/Map/RailPart.hpp",
+      "native/petari/include/Game/Map/BezierRail.hpp"
+    ],
+    "timeout": 120
+  },
+  {
+    "id": "native-tunable",
+    "source": "ports/xbox360/native_tunable",
+    "target": "galaxy_tunable_abi_probe",
+    "script": "ports/xbox360/test_guest_cpu.ps1",
+    "markers": [
+      "GALAXY_TUNABLE_ABI PASS: record=24 section=120 alignment=4 slots=7"
+    ],
+    "nebula_paths": [
+      "native/include/nebula_types.h",
+      "native/petari/include/Game/Util/Tunable.hpp",
+      "native/petari/src/Game/Util/Tunable.cpp"
+    ],
+    "timeout": 120
   }
 ]

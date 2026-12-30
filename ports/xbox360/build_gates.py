@@ -100,6 +100,9 @@ def build(gate,nebula_ready):
             if manifest.get("spirv_only") is not False or len(manifest.get("shaders",[]))!=4 or any(not row.get("xenos_sha256") for row in manifest["shaders"]):
                 raise ValueError("Material shader pack not native/complete")
             commands[0].append(f"-DGALAXY_MATERIAL_PACK={pack}")
+        if name=="petari-math":
+            commands[0] += [f"-DCMAKE_NM={prefix}/bin/powerpc-xsdk-elf-nm",
+                            f"-DCMAKE_OBJCOPY={prefix}/bin/powerpc-xsdk-elf-objcopy"]
         for cmd in commands:
             log.write(" ".join(cmd)+"\n")
             log.flush()
