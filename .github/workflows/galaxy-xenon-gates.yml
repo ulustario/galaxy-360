@@ -277,6 +277,28 @@ jobs:
         run: |
           python3 -B ports/xbox360/tools/resource_sampler.py --interval 12 --workspace "$PWD" \
             --tsv "$RUNNER_TEMP/galaxy-build-resources.tsv" -- python3 ports/xbox360/build_gates.py
+      - name: Compila archivio originale System87 (compile-only, no XEX)
+        if: always() && steps.gates.outcome != 'skipped'
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/galaxy-gate-logs"
+          python3 -B ports/xbox360/tools/resource_sampler.py --interval 12 --workspace "$PWD" \
+            --tsv "$RUNNER_TEMP/galaxy-system-resources.tsv" -- python3 ports/xbox360/tools/build_system_archive.py \
+            --work "$RUNNER_TEMP/galaxy-system-archive" --xsdk "$RUNNER_TEMP/xsdk" --toolchain "$RUNNER_TEMP/xsdk-gcc" \
+            2>&1 | tee "$RUNNER_TEMP/galaxy-gate-logs/game-system.log"
+          grep -Fq 'GALAXY_GAME_CRT_HOST PASS' "$RUNNER_TEMP/galaxy-gate-logs/game-system.log"
+          grep -Fq 'GALAXY_GAME_SYSTEM_PPC_COMPILE PASS' "$RUNNER_TEMP/galaxy-gate-logs/game-system.log"
+      - name: Conserva inventario System e telemetria
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: galaxy-system-archive-diagnostics
+          path: |
+            ${{ runner.temp }}/galaxy-system-archive/build/game_inventory.json
+            ${{ runner.temp }}/galaxy-system-resources.tsv
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Conserva telemetria risorse compilazione
         if: always()
         uses: actions/upload-artifact@v4

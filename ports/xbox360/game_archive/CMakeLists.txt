@@ -1,0 +1,79 @@
+cmake_minimum_required(VERSION 3.25)
+project(galaxy_game_archive LANGUAGES C CXX)
+get_filename_component(repo "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
+set(GALAXY_NEBULA_TREE "" CACHE PATH "Code-only checkout Nebula pin, con stage target applicati")
+set(GALAXY_GAME_GROUP "bootstrap" CACHE STRING "bootstrap, gruppo Game esatto, oppure all")
+option(GALAXY_GAME_HOST_AUDIT "Solo compile audit host, nessuna prova PPC" OFF)
+if(NOT GALAXY_GAME_HOST_AUDIT AND (NOT XSDK OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4))
+    message(FATAL_ERROR "Serve xsdk PPC32; host audit solo esplicito")
+endif()
+if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    message(FATAL_ERROR "Questo archive usa la toolchain GNU xsdk")
+endif()
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${repo}/scripts/inventory_game_sources.py"
+    --tree "${GALAXY_NEBULA_TREE}" --group "${GALAXY_GAME_GROUP}"
+    --out "${CMAKE_CURRENT_BINARY_DIR}/game_inventory.json"
+    --cmake "${CMAKE_CURRENT_BINARY_DIR}/game_sources.cmake"
+    RESULT_VARIABLE status)
+if(NOT status EQUAL 0)
+    message(FATAL_ERROR "Inventario pinned fallito")
+endif()
+include("${CMAKE_CURRENT_BINARY_DIR}/game_sources.cmake")
+set(petari "${GALAXY_NEBULA_TREE}/native/petari")
+set(native "${GALAXY_NEBULA_TREE}/native")
+# Replicare il vero fingerprint ABI del modulo, dopo gli adattamenti header.
+file(GLOB_RECURSE headers "${petari}/include/*" "${native}/math/include/*" "${native}/include/nebula_prelude.h")
+list(SORT headers)
+set(abi_text "RMGE01")
+foreach(h IN LISTS headers)
+    file(SHA256 "${h}" hash)
+    string(APPEND abi_text "${hash}")
+endforeach()
+string(SHA256 abi "${abi_text}")
+string(SUBSTRING "${abi}" 0 16 abi)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${headers})
+list(TRANSFORM GALAXY_PINNED_GAME_SOURCES PREPEND "${GALAXY_NEBULA_TREE}/")
+set_source_files_properties("${petari}/src/Game/System/NebulaMods.cpp"
+    PROPERTIES COMPILE_DEFINITIONS "NEBULA_GAME_ABI=0x${abi}ull")
+add_library(galaxy_raw_game STATIC ${GALAXY_PINNED_GAME_SOURCES})
+target_include_directories(galaxy_raw_game BEFORE PRIVATE "${native}/math/include"
+    "${petari}/include" "${native}/include")
+target_compile_definitions(galaxy_raw_game PRIVATE VERSION=1 RMGJ01=0 RMGE01=1 RMGP01=2 RMGK01=3
+    NEBULA_GAME_MODULE=1 NEBULA_XBOX360=1 NEBULA_RELEASE=1 _HAS_EXCEPTIONS=0)
+set_target_properties(galaxy_raw_game PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES C_EXTENSIONS ON
+    CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS ON INTERPROCEDURAL_OPTIMIZATION OFF)
+# Equivalenti supportati da GCC; i flag Clang-only non vengono passati.
+# Nessun -fpermissive, niente fast-math/LTO; preservare conversioni e warning ABI.
+target_compile_options(galaxy_raw_game PRIVATE
+    -fms-extensions -fno-fast-math -ffp-contract=off -fno-strict-aliasing
+    -fno-math-errno -fno-stack-protector -fno-lto -U__SSE2__ -U__ARM_NEON
+    -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Wno-sign-compare
+    -Werror=return-type -Werror=format
+    "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/gcc_c_bitcast.h"
+    "SHELL:-include nebula_prelude.h"
+    # Pari alla policy stock clang -Wno-c++11-narrowing: i sentinel legacy
+    # -1 in tabelle unsigned e flag bool nonzero conservano la conversione.
+    "$<$<COMPILE_LANGUAGE:CXX>:-Wno-narrowing;-fno-rtti;-fno-exceptions;-fno-sized-deallocation;-fno-aligned-new;-fcheck-new>")
+# Una compile-only closure di gruppo non pretende di essere linkabile.
+# L'archive all aggiunge i provider matematici veri gia' validati in Xenia
+# e le 17 definizioni C originali, da isolare prima del link finale.
+if(GALAXY_GAME_GROUP STREQUAL "all")
+    # Compilare i wrapper senza prelude e senza macro libm del gioco.
+    add_library(galaxy_game_c_runtime OBJECT
+        "${native}/math/src/nebula_libc.c"
+        "${repo}/ports/xbox360/native_math/native_math.c"
+        "${repo}/ports/xbox360/native_math/native_libm.c"
+        "${repo}/ports/xbox360/petari_math/sincos_private.cpp")
+    target_include_directories(galaxy_game_c_runtime PRIVATE "${repo}/ports/xbox360/native_math"
+        "${native}/include" "${native}/math/include")
+    target_compile_definitions(galaxy_game_c_runtime PRIVATE
+      NEBULA_MATH_SOURCE="${native}/math/src/nebula_math.c"
+      NEBULA_LIBM_SOURCE="${native}/math/src/nebula_libm.c")
+    target_compile_options(galaxy_game_c_runtime PRIVATE -fno-builtin -fno-math-errno
+        -fno-fast-math -ffp-contract=off -fno-strict-aliasing -fno-lto -U__SSE2__ -U__ARM_NEON)
+    set_target_properties(galaxy_game_c_runtime PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES C_EXTENSIONS ON
+        CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS ON INTERPROCEDURAL_OPTIMIZATION OFF)
+    target_sources(galaxy_raw_game PRIVATE $<TARGET_OBJECTS:galaxy_game_c_runtime>)
+endif()
+message(STATUS "Game archive group: ${GALAXY_GAME_GROUP}, game ABI fingerprint ${abi}; compile-only until audited isolation + title link")
