@@ -219,5 +219,76 @@
       "tools/test_driver/test_actions.h"
     ],
     "timeout": 120
+  },
+  {
+    "id": "game-math-util",
+    "source": "ports/xbox360/game_math_util",
+    "target": "galaxy_game_math_util_probe",
+    "script": "ports/xbox360/test_guest_cpu.ps1",
+    "markers": [
+      "GALAXY_GAME_MATH_UTIL PASS: original projections, sphere/plane hits, rebound, normalize, modulo, easing and quaternion"
+    ],
+    "nebula_paths": [
+      "native/include/nebula_frame_list.h",
+      "native/include/nebula_game_api.h",
+      "native/include/nebula_limits.h",
+      "native/include/nebula_types.h",
+      "native/math/include/math_types.hpp",
+      "native/math/include/nebula_color.h",
+      "native/math/include/nebula_geometry.hpp",
+      "native/math/include/nebula_math.h",
+      "native/math/src/nebula_libm.c",
+      "native/math/src/nebula_math.c",
+      "native/petari/include/Game/Map/BezierRail.hpp",
+      "native/petari/include/Game/Map/RailPart.hpp",
+      "native/petari/include/Game/Particle/ParticleMath.hpp",
+      "native/petari/include/Game/System/GameSystem.hpp",
+      "native/petari/include/Game/System/GameSystemObjHolder.hpp",
+      "native/petari/include/Game/System/NebulaArena.hpp",
+      "native/petari/include/Game/System/NebulaList.hpp",
+      "native/petari/include/Game/System/NerveExecutor.hpp",
+      "native/petari/include/Game/Util/MathUtil.hpp",
+      "native/petari/include/Game/Util/MtxUtil.hpp",
+      "native/petari/include/Game/Util/PlacementUtil.hpp",
+      "native/petari/include/Game/Util/SingletonHolder.hpp",
+      "native/petari/include/Game/Util/StringUtil.hpp",
+      "native/petari/include/Game/Util/Table.hpp",
+      "native/petari/include/Game/Util/Tunable.hpp",
+      "native/petari/include/ModelFileNumbers.h",
+      "native/petari/include/NebulaGpu.h",
+      "native/petari/include/NebulaGpuTypes.h",
+      "native/petari/src/Game/Map/BezierRail.cpp",
+      "native/petari/src/Game/Map/RailPart.cpp",
+      "native/petari/src/Game/Particle/ParticleMath.cpp",
+      "native/petari/src/Game/Util/MathUtil.cpp",
+      "native/petari/src/Game/Util/Tunable.cpp",
+      "runtime/src/render/materials/nebula_limits.hlsli",
+      "tools/test_driver/test_actions.h"
+    ],
+    "timeout": 120
+  },
+  {
+    "id": "audio-provider",
+    "source": "ports/xbox360/audio_device_probe",
+    "target": "galaxy_audio_provider_probe",
+    "script": "ports/xbox360/test_guest_cpu.ps1",
+    "markers": [
+      "GALAXY360_AUDIO_XSDK_ACTIVE",
+      "GALAXY360_AUDIO_XSDK_RESUME",
+      "GALAXY360_AUDIO_PROVIDER_XEX PASS rc=0 rate=48000"
+    ],
+    "nebula_paths": [
+      "runtime/include/galaxy/audio_device.h",
+      "runtime/include/galaxy/content_viewport.h",
+      "runtime/include/galaxy/input_bindings.h",
+      "runtime/include/galaxy/native_input.h",
+      "runtime/include/galaxy/pointer_control.h",
+      "runtime/include/galaxy/portable.h",
+      "runtime/include/galaxy/run_options.h",
+      "runtime/src/native_audio.cpp"
+    ],
+    "stage": "audio-provider",
+    "apu": true,
+    "timeout": 120
   }
 ]

@@ -38,6 +38,30 @@ jobs:
           path: ${{ runner.temp }}/galaxy-io-host.log
           if-no-files-found: warn
           retention-days: 7
+  host-allocator:
+    name: Galaxy game allocator isolation (host only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gate host actual pinned NebulaArena archive
+        shell: bash
+        run: |
+          set -o pipefail
+          bash ports/xbox360/tools/ci_game_allocator_host.sh 2>&1 | tee "$RUNNER_TEMP/galaxy-allocator-host.log"
+          grep -Fq 'GALAXY_UNISOLATED_COLLISION OBSERVED' "$RUNNER_TEMP/galaxy-allocator-host.log"
+          grep -Fq 'GALAXY_GAME_ALLOC_ISOLATION PASS' "$RUNNER_TEMP/galaxy-allocator-host.log"
+          grep -Fq 'GALAXY_GAME_ALLOC_HOST PASS' "$RUNNER_TEMP/galaxy-allocator-host.log"
+          grep -Fq 'GALAXY_GAME_ALLOC_NEGATIVE PASS' "$RUNNER_TEMP/galaxy-allocator-host.log"
+          grep -Fq 'GALAXY_GAME_ALLOC_HOST_CI_PASS' "$RUNNER_TEMP/galaxy-allocator-host.log"
+      - name: Conserva esito host allocatore
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: galaxy-allocator-host-log
+          path: ${{ runner.temp }}/galaxy-allocator-host.log
+          if-no-files-found: warn
+          retention-days: 7
   build-gates:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -177,6 +201,52 @@ jobs:
           path: ${{ runner.temp }}/galaxy-material-bundle/
           retention-days: 7
           if-no-files-found: error
+      - name: Ripristina SDL-xenon statico audio pinned
+        id: sdl-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/galaxy-sdl-install
+          key: galaxy-sdl-audio-ubuntu24-6fc921789543ca47eb869419dfef9fac35912999-adb87a744ae056f1849718770cf198fa6c4899f9-v1
+      - name: Prepara SDL-xenon statico target audio-only
+        id: sdl-setup
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="$RUNNER_TEMP/galaxy-sdl-install"
+          tc="$RUNNER_TEMP/xsdk-gcc"
+          pin=adb87a744ae056f1849718770cf198fa6c4899f9
+          verify_sdl() {
+            local -a configs archives
+            mapfile -t configs < <(find "$prefix" -name SDL3Config.cmake -type f 2>/dev/null)
+            mapfile -t archives < <(find "$prefix" -name 'libSDL3*.a' -type f 2>/dev/null)
+            [[ "${#configs[@]}" == 1 && "${#archives[@]}" == 1 ]] || return 1
+            "$tc/bin/powerpc-xsdk-elf-objdump" -f "${archives[0]}" | grep -F 'architecture: powerpc' >/dev/null || return 1
+            sdl_config_dir="$(dirname "${configs[0]}")"
+          }
+          if ! verify_sdl; then
+            git clone https://github.com/xenosworks/SDL-xenon.git "$RUNNER_TEMP/galaxy-sdl-xenon"
+            git -C "$RUNNER_TEMP/galaxy-sdl-xenon" checkout --detach "$pin"
+            test "$(git -C "$RUNNER_TEMP/galaxy-sdl-xenon" rev-parse HEAD)" = "$pin"
+            cmake -S "$RUNNER_TEMP/galaxy-sdl-xenon" -B "$RUNNER_TEMP/galaxy-sdl-build" -G Ninja \
+              -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/xsdk/cmake/xsdk.cmake" -DXSDK_TOOLCHAIN="$tc" \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" \
+              -DSDL_INSTALL=ON -DSDL_STATIC=ON -DSDL_SHARED=OFF -DSDL_AUDIO=ON \
+              -DSDL_VIDEO=OFF -DSDL_JOYSTICK=OFF -DSDL_HAPTIC=OFF -DSDL_HIDAPI=OFF \
+              -DSDL_POWER=OFF -DSDL_SENSOR=OFF -DSDL_DIALOG=OFF -DSDL_TRAY=OFF \
+              -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+              -DSDL_DUMMYAUDIO=OFF -DSDL_DISKAUDIO=OFF
+            cmake --build "$RUNNER_TEMP/galaxy-sdl-build"
+            cmake --install "$RUNNER_TEMP/galaxy-sdl-build"
+            verify_sdl
+          fi
+          printf 'GALAXY_SDL3_DIR=%s\n' "$sdl_config_dir" >> "$GITHUB_ENV"
+      - name: Conserva solo SDL-xenon installato e verificato
+        if: steps.sdl-setup.outcome == 'success' && steps.sdl-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/galaxy-sdl-install
+          key: galaxy-sdl-audio-ubuntu24-6fc921789543ca47eb869419dfef9fac35912999-adb87a744ae056f1849718770cf198fa6c4899f9-v1
       - name: Compila i gate indipendenti
         id: gates
         shell: bash
