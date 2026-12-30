@@ -42,3 +42,42 @@ Tutti PASS host. Non compilato PPC, non eseguito Xenia, nessun workflow e nessun
 ## Prerequisiti boot/path coordinati
 
 L'audio agent ha confermato che `stage_host_io.py` modifica inizio `main`/input/audio e non i valori argomenti o static attach. Da affrontare in un passaggio separato: `platform_paths.h` non-Windows assume HOME/XDG e `/proc/self/exe`; `host_main.cpp` richiede `--pak --saves` e `load_module(.so/.dll)`. Usare i percorsi console del layout effettivo (game:/, root scrivibile indicato dall'utente), non inventare un percorso valido o creare directory fuori scope. Per evitare collisione con anchor `main`, eseguire stage host I/O prima della futura sostituzione del default argomento. Static attach deve fornire le vere entry del modulo, nessun placeholder.
+
+
+## Gate reale PPC32 e wiring del titolo xsdk
+`ports/xbox360/game_allocator_probe/CMakeLists.txt` compila le due TU del vero
+archive gioco (classe NebulaArena pinned e fixture scalar/array/align) separato
+dal CRT host. `game_allocator_link.cmake` rende l'archive isolato una dipendenza
+di build del titolo, e collega esclusivamente quell'output. I tool sono
+esplicitamente quelli xsdk: non accetta un ELF host né un elenco di .o/.a.
+
+```sh
+cmake -S ports/xbox360/game_allocator_probe -B build/alloc-ppc \
+  -DCMAKE_TOOLCHAIN_FILE="$XSDK/cmake/xsdk.cmake" \
+  -DXSDK_TOOLCHAIN="$XSDK_TOOLCHAIN" \
+  -DGALAXY_NEBULA_TREE="<checkout-sparse-raw-pin>"
+cmake --build build/alloc-ppc --target galaxy_game_allocator_test
+```
+
+Gli otto file codice sono elencati in `scripts/stage_allocator_probe.py`; non
+servono asset. Il marker guest atteso è `GALAXY_GAME_ALLOC_PPC PASS` e exit 0.
+Il gate usa i veri provider VM native, non la simulazione host; gli unici stub
+sono callback renderer/asset esterni alla classe allocator, con sentinelle.
+Host prima/durante/dopo l'arena, allocazione gioco e rilascio del proprietario,
+rifiuto del cross-free e zero regioni VM dopo teardown sono verificati.
+
+`scripts/stage_game_allocator_x360.py --tree <checkout-Nebula-patchato>`
+installa helper e script e modifica **solo** il ramo XSDK del link completo
+platform/xbox360/CMakeLists.txt (dopo gli altri stage CMake). Il nome
+`NEBULA_X360_GAME_OBJECTS` resta per compatibilità, ma con xsdk richiede
+esattamente un archive statico completo assoluto o un target CMake statico.
+L'elenco raw e `-lxenon` non entrano nel link XSDK; gli altri toolchain restano
+invariati. È un wiring reale, non un'asserzione che il titolo completo sia già
+compilabile: restano build dell'intero gioco, static attach e altri provider.
+
+Verifiche locali: staging di tutti gli otto file pin, i quattro marker host
+originali, CMake strict configure e compilazione delle due TU su host; la
+verifica di architettura ha respinto l'archive ELF host prima della creazione
+dell'eseguibile. Link command contiene solo .game.isolated.a (non raw).
+Staging titolo testato sulla patch 0002 esatta e idempotente. Il gate PPC e il
+link completo richiedono ancora xsdk e la verifica guest: non eseguiti qui.
