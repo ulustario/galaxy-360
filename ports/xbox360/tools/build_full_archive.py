@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile the complete pinned game archive once, then two data-free XEX gates."""
+"""Compile the complete pinned game archive once, then independent data-free XEX gates."""
 import argparse
 import pathlib
 import re
@@ -8,6 +8,7 @@ import sys
 import json
 import os
 import shutil
+import hashlib
 from collections import Counter
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -23,19 +24,28 @@ def run(*args, **kw):
 def output(*args):
     return run(*args, capture_output=True, text=True).stdout
 
-def select(metadata):
+HOST_PREFIXES=("runtime/include/","tools/test_driver/")
+HOST_EXTRAS={"native/host/host_main.cpp","runtime/src/crash_text_table.inc",
+             "runtime/src/texture_object_kinds.inc"} | {
+    f"runtime/src/{name}.cpp" for name in ("mod_plugins","luma","mods","texture_categories",
+      "dolphin_pack","mod_xml","atomic_file","save_files","crash_report","discord_presence",
+      "mii_import","mii_formats","pointer_control")}
+
+def select(metadata, native_host=False):
+    prefixes=PREFIXES+(HOST_PREFIXES if native_host else ())
+    extras=EXTRAS | (HOST_EXTRAS if native_host else set())
     selected = set()
     for line in metadata.splitlines():
         details, name = line.split("\t", 1)
         mode, kind, _ = details.split()
-        if name.startswith(PREFIXES) or name in EXTRAS:
+        if name.startswith(prefixes) or name in extras:
             if (kind != "blob" or mode not in {"100644", "100755"}
                 or pathlib.PurePosixPath(name).suffix not in {".c", ".cpp", ".h", ".hpp", ".inc", ".hlsli"}
                 or not re.fullmatch(r"[A-Za-z0-9_./-]+", name)
                 or ".." in pathlib.PurePosixPath(name).parts):
                 raise ValueError(f"Unexpected non-source entry: {name}")
             selected.add(name)
-    if len(selected) != 3254 or not EXTRAS <= selected:
+    if len(selected) != (3442 if native_host else 3254) or not extras <= selected:
         raise ValueError(f"Pinned Game1596 sparse tree inventory changed: {len(selected)}")
     if sum(p.startswith(PREFIXES[0]) and p.endswith((".c",".cpp")) for p in selected) != 1596:
         raise ValueError("Pinned Game source count changed")
@@ -48,6 +58,8 @@ def main():
     parser.add_argument("--toolchain", type=pathlib.Path, required=True)
     parser.add_argument("--v4x", type=pathlib.Path, required=True)
     parser.add_argument("--output", type=pathlib.Path, required=True)
+    parser.add_argument("--native-host", action="store_true", help="Also try actual common native host missing-data gate")
+    parser.add_argument("--material-pack", type=pathlib.Path, help="Try real Frame GPU gate with verified native pack")
     parser.add_argument("--compiler-launcher", default="", help="Optional verified local C/C++ cache launcher; empty means direct compiler")
     a = parser.parse_args()
     if a.compiler_launcher:
@@ -61,8 +73,10 @@ def main():
     run("git", "clone", "--filter=blob:none", "--no-checkout", "--depth=1",
         "https://github.com/keepvaibin/nebula.git", source)
     run("git", "-C", source, "fetch", "--depth=1", "--filter=blob:none", "origin", PIN)
+    prefixes=PREFIXES+(HOST_PREFIXES if a.native_host else ())
+    extras=EXTRAS | (HOST_EXTRAS if a.native_host else set())
     selected = select(output("git", "-C", source, "ls-tree", "-r", PIN,
-        *[p.rstrip("/") for p in PREFIXES], *sorted(EXTRAS)))
+        *[p.rstrip("/") for p in prefixes], *sorted(extras)),a.native_host)
     run("git", "-C", source, "config", "core.sparseCheckout", "true")
     run("git", "-C", source, "config", "core.sparseCheckoutCone", "false")
     (source / ".git/info/sparse-checkout").write_text("".join("/"+p+"\n" for p in sorted(selected)))
@@ -82,14 +96,18 @@ def main():
     run(sys.executable, ROOT/"scripts/stage_sound_command_x360.py", "--stage", source)
     run(sys.executable, ROOT/"scripts/stage_game_audio_gcc_x360.py", "--stage", source)
     run(sys.executable, ROOT/"scripts/stage_game_gcc_x360.py", "--tree", source)
-    run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
+    def configure(host=False,pack=""):
+        run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
         f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", f"-DV4X_ROOT={a.v4x.resolve()}",
         f"-DCMAKE_TOOLCHAIN_FILE={a.xsdk.resolve()/'cmake/xsdk.cmake'}",
         f"-DCMAKE_C_COMPILER_LAUNCHER={a.compiler_launcher}",
         f"-DCMAKE_CXX_COMPILER_LAUNCHER={a.compiler_launcher}",
         f"-DXSDK_TOOLCHAIN={a.toolchain.resolve()}", "-DCMAKE_BUILD_TYPE=Release",
         f"-DCMAKE_NM={a.toolchain.resolve()}/bin/powerpc-xsdk-elf-nm",
-        f"-DCMAKE_OBJCOPY={a.toolchain.resolve()}/bin/powerpc-xsdk-elf-objcopy")
+        f"-DCMAKE_OBJCOPY={a.toolchain.resolve()}/bin/powerpc-xsdk-elf-objcopy",
+        f"-DGALAXY_NATIVE_HOST_GATE={'ON' if host else 'OFF'}",
+        f"-DGALAXY_MATERIAL_PACK={pack}")
+    configure()
     run("cmake", "--build", build, "--target", "galaxy_raw_game", "--parallel", "4", "--", "-k", "0")
     archive = build/"libgalaxy_raw_game.a"
     toolbin = a.toolchain.resolve()/"bin"
@@ -125,25 +143,74 @@ def main():
 
     finished = []
     failed = []
-    for gate, target, marker in (
-        ("full-game-attach", "galaxy_full_game_attach_test", "GALAXY_FULL_GAME_ATTACH_PPC PASS"),
-        ("real-frame-site", "galaxy_real_frame_site_test", "GALAXY_REAL_FRAME_SITE PASS"),
-    ):
+    isolated = build/"galaxy_full_game_attach_test.game.isolated.a"
+    def identity(file):
+        # Size, content and timestamp: optional gates must reuse the raw
+        # and isolated archive, not silently rebuild it.
+        return (file.stat().st_size, file.stat().st_mtime_ns, hashlib.sha256(file.read_bytes()).hexdigest())
+    raw_identity = identity(archive)
+    isolated_identity = None
+    def build_gate(gate, target, markers, script="ports/xbox360/test_guest_cpu.ps1"):
+        nonlocal isolated_identity
+        run("cmake", "--build", build, "--target", target, "--parallel", "4")
+        if identity(archive) != raw_identity:
+            raise ValueError(f"{gate}: raw archive unexpectedly rebuilt")
+        stamp = identity(isolated)
+        if isolated_identity is None:
+            isolated_identity = stamp
+        elif stamp != isolated_identity:
+            raise ValueError(f"{gate}: isolated archive unexpectedly rebuilt")
+        xex = build/(target+".xex")
+        with xex.open("rb") as stream:
+            if stream.read(4) != b"XEX2" or xex.stat().st_size <= 4:
+                raise ValueError(f"{target}: missing XEX2")
+        dest = a.output/gate
+        dest.mkdir(parents=True, exist_ok=False)
+        shutil.copyfile(xex, dest/xex.name)
+        finished.append(dict(id=gate, xex=xex.name, script=script,
+            markers=markers, apu=False, timeout=180))
+        print(f"{gate}: valid XEX2 {xex.stat().st_size} bytes, shared archive unchanged", flush=True)
+
+    def attempt(gate, operation):
         try:
-            run("cmake", "--build", build, "--target", target, "--parallel", "4")
-            xex = build/(target+".xex")
-            with xex.open("rb") as stream:
-                if stream.read(4) != b"XEX2" or xex.stat().st_size <= 4:
-                    raise ValueError(f"{target}: missing XEX2")
-            dest = a.output/gate
-            dest.mkdir(parents=True, exist_ok=False)
-            shutil.copyfile(xex, dest/xex.name)
-            finished.append(dict(id=gate, xex=xex.name, script="ports/xbox360/test_guest_cpu.ps1",
-                markers=[marker], apu=False, timeout=180))
-            print(f"{gate}: valid XEX2 {xex.stat().st_size} bytes", flush=True)
+            operation()
         except (OSError,ValueError,subprocess.CalledProcessError) as error:
             failed.append(gate)
             print(f"{gate} failed: {error}", file=sys.stderr)
+
+    attempt("full-game-attach",lambda:build_gate("full-game-attach","galaxy_full_game_attach_test",
+        ["GALAXY_FULL_GAME_ATTACH_PPC PASS"]))
+    attempt("real-frame-site",lambda:build_gate("real-frame-site","galaxy_real_frame_site_test",
+        ["GALAXY_REAL_FRAME_SITE PASS"]))
+
+    # Optional configurations come AFTER the two baseline XEX gates. A
+    # missing shader, broken host stage or configure never discards their
+    # valid XEX/matrix, and neither optional gate compiles a second archive.
+    if a.material_pack:
+        def gpu_gate():
+            pack=a.material_pack.resolve()
+            if not all((pack/name).is_file() for name in ("galaxy_material_bundle.c",
+                        "galaxy_material_bundle.h","material_manifest.json","bundle_verified.txt")):
+                raise ValueError("Verified native material pack unavailable")
+            manifest=json.loads((pack/"material_manifest.json").read_text())
+            if (manifest.get("spirv_only") is not False or len(manifest.get("shaders",[]))!=4
+                or any(not row.get("xenos_sha256") for row in manifest["shaders"])):
+                raise ValueError("Material shader pack not native/complete")
+            configure(pack=pack)
+            build_gate("real-frame-gpu","galaxy_real_frame_gpu_test",
+                ["GALAXY_REAL_FRAME_GPU PASS","GALAXY_MATERIAL_BUNDLE entries=4 matched=4",
+                 "runtime_compiled=0 runtime_read=0"],
+                "ports/xbox360/material_bridge/frame_consumer/test_frame_gpu.ps1")
+        attempt("real-frame-gpu",gpu_gate)
+    if a.native_host:
+        def host_gate():
+            run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
+            # Explicitly drop GPU option: unrelated configure/link failure
+            # cannot prevent the host gate from being attempted.
+            configure(host=True)
+            build_gate("native-host-missing-data","galaxy_native_host_missing_data_test",
+                ["GALAXY_NATIVE_HOST_MISSING_DATA PASS"])
+        attempt("native-host-missing-data",host_gate)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         out.write("matrix="+json.dumps({"include":finished},separators=(",",":"))+"\n")
     return 1 if failed else 0
