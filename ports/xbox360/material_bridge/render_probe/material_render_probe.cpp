@@ -215,10 +215,15 @@ struct Context {
             {8,8,16,16,.3f,{0,1,0,1}},
             {32,8,24,24,.6f,{1,0,0,0}},
             {32,40,24,16,.6f,{.5f,1,0,0}}};
-        std::array<VertexBlock,4> vb{};alignas(64) uint8_t pb[128]{};
-        // Buffer offsets 128 (VS) and 64 (PS) must match queried alignment.
-        if(!props.limits.minUniformBufferOffsetAlignment||128%props.limits.minUniformBufferOffsetAlignment||
-           64%props.limits.minUniformBufferOffsetAlignment)return false;
+        // V4X reports 256-byte UBO offset alignment. Keep padding separate
+        // from the shader-visible 128/16-byte block ABIs and reject any
+        // incompatible queried limit explicitly instead of binding a bad range.
+        constexpr size_t ubo_stride=256;
+        alignas(256) uint8_t vb[4*ubo_stride]{},pb[2*ubo_stride]{};
+        const auto alignment=props.limits.minUniformBufferOffsetAlignment;
+        xsdk_log_write("GALAXY_MATERIAL_RENDER UBO alignment=%llu stride=%u",
+                       static_cast<unsigned long long>(alignment),unsigned(ubo_stride));
+        if(!alignment||ubo_stride%alignment||sizeof(VertexBlock)>ubo_stride||sizeof(PixelBlock)>ubo_stride)return false;
         constexpr Row projection[4]{{1,0,0,0},{0,1,0,0},{0,0,1,0},{0,0,0,1}};
         NebulaFrameItem item{};item.flags=NEBULA_ITEM_ONE_MATRIX;item.matrix=7;
         NebulaFrameTexture texture{};texture.texture=1;texture.wrap_s=texture.wrap_t=0;texture.max_lod=0;
@@ -229,9 +234,9 @@ struct Context {
             rows[8]={0,0,1,r.z};
             Plan plan{};const Program pr=n<2?Program::FlatColour:Program::TexModulate;
             if(resolve(pr,item,{106,0,0,0},{rows,12,100},projection,r.material,n<2?nullptr:&texture,features,props.limits,plan)!=Result::Ok)return false;
-            vb[n]=plan.vertex;
+            std::memcpy(vb+n*ubo_stride,&plan.vertex,sizeof(VertexBlock));
             if(n>=2) {
-                std::memcpy(pb+(n-2)*64,&plan.pixel,sizeof(PixelBlock));
+                std::memcpy(pb+(n-2)*ubo_stride,&plan.pixel,sizeof(PixelBlock));
                 if(!sampler)CHECK(vkCreateSampler(d,&plan.sampler,nullptr,&sampler));
             }
         }
@@ -243,7 +248,7 @@ struct Context {
         }
         uint8_t poison[read_bytes];std::memset(poison,0xa5,sizeof poison);
         if(!buffer(vertices,sizeof v,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,v)||
-           !buffer(vertex_ubo,sizeof vb,VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,vb.data())||
+           !buffer(vertex_ubo,sizeof vb,VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,vb)||
            !buffer(pixel_ubo,sizeof pb,VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,pb)||
            !buffer(upload,sizeof texels,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,texels)||
            !buffer(readback,sizeof poison,VK_BUFFER_USAGE_TRANSFER_DST_BIT,poison,true))return false;
@@ -254,8 +259,8 @@ struct Context {
         VkDescriptorSetAllocateInfo ai{};ai.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;ai.descriptorPool=descriptors;ai.descriptorSetCount=4;ai.pSetLayouts=layouts;
         CHECK(vkAllocateDescriptorSets(d,&ai,sets));
         for(unsigned n=0;n<4;++n) {
-            Resources r{};r.vertex=vertex_ubo.handle;r.vertex_offset=n*128;r.vertex_bytes=vertex_ubo.bytes;
-            if(n>=2){r.pixel=pixel_ubo.handle;r.pixel_offset=(n-2)*64;r.pixel_bytes=pixel_ubo.bytes;r.texture=tex.view;r.sampler=sampler;}
+            Resources r{};r.vertex=vertex_ubo.handle;r.vertex_offset=n*ubo_stride;r.vertex_bytes=vertex_ubo.bytes;
+            if(n>=2){r.pixel=pixel_ubo.handle;r.pixel_offset=(n-2)*ubo_stride;r.pixel_bytes=pixel_ubo.bytes;r.texture=tex.view;r.sampler=sampler;}
             if(!update_descriptors(n<2?Program::FlatColour:Program::TexModulate,d,sets[n],r,props.limits.minUniformBufferOffsetAlignment,vkUpdateDescriptorSets))return false;
         }
         return true;
@@ -335,10 +340,17 @@ struct Context {
 }
 int main() {
     Context c;
-    if(!bundle_ok()||!c.init()||!c.targets()||
-       !c.pipeline(Program::FlatColour,c.flat,galaxy_flat_vert_spirv,GALAXY_FLAT_VERT_SPIRV_BYTES,galaxy_flat_frag_spirv,GALAXY_FLAT_FRAG_SPIRV_BYTES)||
-       !c.pipeline(Program::TexModulate,c.textured,galaxy_texmod_vert_spirv,GALAXY_TEXMOD_VERT_SPIRV_BYTES,galaxy_texmod_frag_spirv,GALAXY_TEXMOD_FRAG_SPIRV_BYTES)||
-       !c.material_resources()||!c.render()||!c.verify())return 1;
+    // Explicit phase markers also cover validation paths before any VkResult.
+    #define PHASE(expr) do { if(!(expr)) { xsdk_log_write("GALAXY_MATERIAL_RENDER FAIL phase %s",#expr); return 1; } } while(0)
+    PHASE(bundle_ok());
+    PHASE(c.init());
+    PHASE(c.targets());
+    PHASE(c.pipeline(Program::FlatColour,c.flat,galaxy_flat_vert_spirv,GALAXY_FLAT_VERT_SPIRV_BYTES,galaxy_flat_frag_spirv,GALAXY_FLAT_FRAG_SPIRV_BYTES));
+    PHASE(c.pipeline(Program::TexModulate,c.textured,galaxy_texmod_vert_spirv,GALAXY_TEXMOD_VERT_SPIRV_BYTES,galaxy_texmod_frag_spirv,GALAXY_TEXMOD_FRAG_SPIRV_BYTES));
+    PHASE(c.material_resources());
+    PHASE(c.render());
+    PHASE(c.verify());
+    #undef PHASE
     xsdk_log_write("GALAXY_MATERIAL_RENDER PASS: precompiled flat and textured UBO, depth and both alpha paths");
     return 0;
 }
