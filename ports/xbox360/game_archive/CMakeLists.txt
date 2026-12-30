@@ -41,8 +41,8 @@ target_include_directories(galaxy_raw_game BEFORE PRIVATE "${native}/math/includ
     "${petari}/include" "${native}/include")
 target_compile_definitions(galaxy_raw_game PRIVATE VERSION=1 RMGJ01=0 RMGE01=1 RMGP01=2 RMGK01=3
     NEBULA_GAME_MODULE=1 NEBULA_XBOX360=1 NEBULA_RELEASE=1 _HAS_EXCEPTIONS=0)
-set_target_properties(galaxy_raw_game PROPERTIES C_STANDARD 11 C_EXTENSIONS ON
-    CXX_STANDARD 17 CXX_EXTENSIONS ON INTERPROCEDURAL_OPTIMIZATION OFF)
+set_target_properties(galaxy_raw_game PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES C_EXTENSIONS ON
+    CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS ON INTERPROCEDURAL_OPTIMIZATION OFF)
 # Equivalenti supportati da GCC; i flag Clang-only non vengono passati.
 # Nessun -fpermissive, niente fast-math/LTO; preservare conversioni e warning ABI.
 target_compile_options(galaxy_raw_game PRIVATE
@@ -52,7 +52,9 @@ target_compile_options(galaxy_raw_game PRIVATE
     -Werror=return-type -Werror=format
     "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/gcc_c_bitcast.h"
     "SHELL:-include nebula_prelude.h"
-    "$<$<COMPILE_LANGUAGE:CXX>:-fno-rtti;-fno-exceptions;-fno-sized-deallocation;-fno-aligned-new;-fcheck-new>")
+    # Pari alla policy stock clang -Wno-c++11-narrowing: i sentinel legacy
+    # -1 in tabelle unsigned e flag bool nonzero conservano la conversione.
+    "$<$<COMPILE_LANGUAGE:CXX>:-Wno-narrowing;-fno-rtti;-fno-exceptions;-fno-sized-deallocation;-fno-aligned-new;-fcheck-new>")
 # Una compile-only closure di gruppo non pretende di essere linkabile.
 # L'archive all aggiunge i provider matematici veri gia' validati in Xenia
 # e le 17 definizioni C originali, da isolare prima del link finale.
@@ -70,8 +72,8 @@ if(GALAXY_GAME_GROUP STREQUAL "all")
       NEBULA_LIBM_SOURCE="${native}/math/src/nebula_libm.c")
     target_compile_options(galaxy_game_c_runtime PRIVATE -fno-builtin -fno-math-errno
         -fno-fast-math -ffp-contract=off -fno-strict-aliasing -fno-lto -U__SSE2__ -U__ARM_NEON)
-    set_target_properties(galaxy_game_c_runtime PROPERTIES C_STANDARD 11 C_EXTENSIONS ON
-        CXX_STANDARD 17 CXX_EXTENSIONS ON INTERPROCEDURAL_OPTIMIZATION OFF)
+    set_target_properties(galaxy_game_c_runtime PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES C_EXTENSIONS ON
+        CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS ON INTERPROCEDURAL_OPTIMIZATION OFF)
     target_sources(galaxy_raw_game PRIVATE $<TARGET_OBJECTS:galaxy_game_c_runtime>)
 endif()
 message(STATUS "Game archive group: ${GALAXY_GAME_GROUP}, game ABI fingerprint ${abi}; compile-only until audited isolation + title link")
