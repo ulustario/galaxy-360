@@ -279,6 +279,87 @@ jobs:
         run: |
           python3 -B ports/xbox360/tools/resource_sampler.py --interval 12 --workspace "$PWD" \
             --tsv "$RUNNER_TEMP/galaxy-build-resources.tsv" -- python3 ports/xbox360/build_gates.py
+      - name: Verifica cache compilatore PPC (gate isolato)
+        id: ccache-identity
+        if: always() && steps.gates.outcome != 'skipped' && github.repository == 'ulustario/galaxy-360' && github.ref == 'refs/heads/xbox360-development' && github.event.repository.private == false
+        shell: bash
+        run: |
+          set -o pipefail
+          report="$RUNNER_TEMP/galaxy-ccache-report"
+          mkdir -p "$report"
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+          # Opzionale: un problema di installazione o del solo microgate non
+          # impedisce la normale build senza launcher.
+          if ! command -v ccache >/dev/null && ! sudo apt-get install -y --no-install-recommends ccache; then
+            echo "CCACHE_DISABLED: install unavailable" | tee "$report/smoke.log"
+            exit 0
+          fi
+          if ! bash ports/xbox360/tools/ccache_smoke.sh --target "$RUNNER_TEMP/xsdk" "$RUNNER_TEMP/xsdk-gcc" 2>&1 | tee "$report/smoke.log"; then
+            echo "CCACHE_DISABLED: target smoke failed"
+            exit 0
+          fi
+          if ! grep -Fxq 'CCACHE_SMOKE_PASS mode=--target' "$report/smoke.log"; then
+            echo "CCACHE_DISABLED: success marker absent"
+            exit 0
+          fi
+          if ! fingerprint="$(python3 -B ports/xbox360/tools/ccache_identity.py --sdk "$RUNNER_TEMP/xsdk" --toolchain "$RUNNER_TEMP/xsdk-gcc" --cache-dir "$RUNNER_TEMP/galaxy-ccache" --controls-dir "$RUNNER_TEMP/galaxy-ccache-controls")"; then
+            echo "CCACHE_DISABLED: compiler identity unavailable"
+            exit 0
+          fi
+          if ! [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "CCACHE_DISABLED: malformed fingerprint"
+            exit 0
+          fi
+          cp "$RUNNER_TEMP/galaxy-ccache-controls/identity.json" "$report/identity.json"
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+      - name: Ripristina soli oggetti compilatore PPC verificato
+        id: ccache-restore
+        if: always() && steps.ccache-identity.outputs.enabled == 'true'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/galaxy-ccache
+          key: galaxy-ppc-ccache-ubuntu24-x64-v1-${{ steps.ccache-identity.outputs.fingerprint }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            galaxy-ppc-ccache-ubuntu24-x64-v1-${{ steps.ccache-identity.outputs.fingerprint }}-
+      - name: Abilita launcher solo dopo gate e restore validi
+        id: ccache-enable
+        if: always() && steps.ccache-identity.outputs.enabled == 'true' && steps.ccache-restore.outcome == 'success'
+        shell: bash
+        run: |
+          controls="$RUNNER_TEMP/galaxy-ccache-controls"
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+          if ! compiler_cache="$(command -v ccache)" || ! compiler_cache="$(realpath "$compiler_cache")" ||
+             ! [ -x "$compiler_cache" ] || ! printf '%s\n' "$compiler_cache" > "$controls/ccache-bin"; then
+            echo "CCACHE_DISABLED: launcher path unavailable"
+            exit 0
+          fi
+          # Il launcher conserva tutto l'ambiente del compilatore; elimina SOLO
+          # CCACHE_* ereditate e usa configurazione/identità esterne alla cache.
+          if ! cat > "$controls/launcher.sh" <<'LAUNCHER'
+          #!/usr/bin/env bash
+          set -eu
+          while IFS= read -r name; do unset "$name"; done < <(compgen -A variable CCACHE_ || true)
+          controls="$(dirname "$0")"
+          IFS= read -r compiler_cache < "$controls/ccache-bin"
+          export CCACHE_CONFIGPATH="$controls/ccache.conf"
+          exec "$compiler_cache" "$@"
+          LAUNCHER
+          then
+            echo "CCACHE_DISABLED: launcher could not be written"
+            exit 0
+          fi
+          if ! chmod 700 "$controls/launcher.sh"; then
+            echo "CCACHE_DISABLED: cannot set launcher executable"
+            exit 0
+          fi
+          if ! "$controls/launcher.sh" --zero-stats; then
+            echo "CCACHE_DISABLED: cannot initialize statistics"
+            exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "launcher=$controls/launcher.sh" >> "$GITHUB_OUTPUT"
       - name: Compila archivio completo Game1596 e i due gate indipendenti
         id: full_archive
         if: always() && steps.gates.outcome != 'skipped'
@@ -290,9 +371,45 @@ jobs:
             --tsv "$RUNNER_TEMP/galaxy-full-resources.tsv" -- python3 ports/xbox360/tools/build_full_archive.py \
             --work "$RUNNER_TEMP/galaxy-full-archive" --xsdk "$RUNNER_TEMP/xsdk" --toolchain "$RUNNER_TEMP/xsdk-gcc" \
             --v4x "$RUNNER_TEMP/v4x" --output "$RUNNER_TEMP/galaxy-full-xex" \
+            "--compiler-launcher=${{ steps.ccache-enable.outputs.launcher }}" \
             2>&1 | tee "$RUNNER_TEMP/galaxy-gate-logs/game-full.log"
           grep -Fq 'GALAXY_GAME_CRT_HOST PASS' "$RUNNER_TEMP/galaxy-gate-logs/game-full.log"
           grep -Fq 'GALAXY_FULL_GAME_PPC_COMPILE PASS' "$RUNNER_TEMP/galaxy-gate-logs/game-full.log"
+      - name: Controlla dimensione e statistiche cache oggetti PPC
+        id: ccache-size
+        if: always() && steps.ccache-enable.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          set -o pipefail
+          echo "cacheable=false" >> "$GITHUB_OUTPUT"
+          launcher="$RUNNER_TEMP/galaxy-ccache-controls/launcher.sh"
+          report="$RUNNER_TEMP/galaxy-ccache-report"
+          "$launcher" --show-stats || true
+          if ! "$launcher" --print-stats > "$report/final.tsv"; then exit 0; fi
+          if ! "$launcher" --cleanup; then exit 0; fi
+          bytes="$(du -sb "$RUNNER_TEMP/galaxy-ccache" | cut -f1)"
+          misses="$(awk '$1=="cache_miss" {print $2}' "$report/final.tsv")"
+          printf 'compressed_cache_bytes=%s\ncache_miss=%s\n' "$bytes" "$misses" | tee "$report/size.txt"
+          # Nessuno snapshot nuovo se tutti gli oggetti erano già presenti.
+          if [[ "$bytes" =~ ^[0-9]+$ && "$misses" =~ ^[0-9]+$ ]] && [ "$bytes" -le 402653184 ] && [ "$misses" -gt 0 ]; then
+            echo "cacheable=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Conserva cache oggetti PPC solo dopo archivio raw verificato
+        if: always() && !cancelled() && steps.ccache-enable.outputs.enabled == 'true' && steps.ccache-size.outputs.cacheable == 'true' && steps.full_archive.outputs.archive_verified == 'true' && github.repository == 'ulustario/galaxy-360' && github.ref == 'refs/heads/xbox360-development' && github.event.repository.private == false
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/galaxy-ccache
+          key: ${{ steps.ccache-restore.outputs.cache-primary-key }}
+      - name: Conserva diagnostica gate e statistiche cache oggetti
+        if: always() && steps.ccache-identity.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: galaxy-ccache-report
+          path: ${{ runner.temp }}/galaxy-ccache-report/
+          retention-days: 7
+          if-no-files-found: warn
       - name: Conserva inventario completo e telemetria
         if: always()
         uses: actions/upload-artifact@v4
