@@ -22,7 +22,11 @@ struct ProgramGpu {
     VkPipeline pipeline=VK_NULL_HANDLE;
 };
 bool ok(VkResult r,const char* where) {
-    if(r==VK_SUCCESS)return true;xsdk_log_write("GALAXY_MATERIAL_RENDER FAIL %s: %d",where,int(r));return false;
+    if(r==VK_SUCCESS) {
+        return true;
+    }
+    xsdk_log_write("GALAXY_MATERIAL_RENDER FAIL %s: %d",where,int(r));
+    return false;
 }
 #define CHECK(expr) do {if(!ok((expr),#expr))return false;} while(0)
 bool bundle_ok() {
