@@ -14,6 +14,7 @@ def one(s, old, new):
 def stage(tree, repo, arena_only=False, host_no_cmake=False):
     source=tree/'native/petari/src/Game/System/NebulaArena.cpp'
     s=source.read_text()
+    original=s
     if 'GALAXY360_ARENA_SPAN' not in s:
         s=one(s,'    const u64 cSpan = 1ull << 32;', '''#if defined(NEBULA_XBOX360)
     // GALAXY360_ARENA_SPAN: riserva virtuale PPC32, congruente con arena_memory_x360.hpp.
@@ -77,7 +78,8 @@ def stage(tree, repo, arena_only=False, host_no_cmake=False):
                 shutil.copyfile(repo/'ports/xbox360'/f,tree/'platform/xbox360'/f)
             cmake.write_text(c)
         host.write_text(h)
-    source.write_text(s)
+    # A later host-only configure must not invalidate the verified game object.
+    if s!=original:source.write_text(s)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--tree',type=Path,required=True)
