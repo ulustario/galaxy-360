@@ -18,6 +18,26 @@ env:
   V4X_SHA: 077b5e2a6e1d2944922e1402c712b5e50bcc3740
 
 jobs:
+  host-io:
+    name: Galaxy input/audio host (boundary mocks only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gate host code-only I/O pinned
+        shell: bash
+        run: |
+          set -o pipefail
+          bash ports/xbox360/io/ci_host.sh 2>&1 | tee "$RUNNER_TEMP/galaxy-io-host.log"
+          grep -Fq 'GALAXY360_NATIVE_IO_HOST_CI_PASS' "$RUNNER_TEMP/galaxy-io-host.log"
+      - name: Conserva esito host I/O
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: galaxy-io-host-log
+          path: ${{ runner.temp }}/galaxy-io-host.log
+          if-no-files-found: warn
+          retention-days: 7
   build-gates:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
