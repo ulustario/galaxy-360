@@ -48,7 +48,12 @@ def main():
     parser.add_argument("--toolchain", type=pathlib.Path, required=True)
     parser.add_argument("--v4x", type=pathlib.Path, required=True)
     parser.add_argument("--output", type=pathlib.Path, required=True)
+    parser.add_argument("--compiler-launcher", default="", help="Optional verified local C/C++ cache launcher; empty means direct compiler")
     a = parser.parse_args()
+    if a.compiler_launcher:
+        launcher=pathlib.Path(a.compiler_launcher)
+        if not launcher.is_absolute() or not launcher.is_file() or not os.access(launcher,os.X_OK):
+            raise ValueError('Compiler launcher not a verified executable path')
     work = a.work.resolve()
     work.mkdir(parents=True, exist_ok=False)
     source = work / "source"
@@ -80,6 +85,8 @@ def main():
     run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
         f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", f"-DV4X_ROOT={a.v4x.resolve()}",
         f"-DCMAKE_TOOLCHAIN_FILE={a.xsdk.resolve()/'cmake/xsdk.cmake'}",
+        f"-DCMAKE_C_COMPILER_LAUNCHER={a.compiler_launcher}",
+        f"-DCMAKE_CXX_COMPILER_LAUNCHER={a.compiler_launcher}",
         f"-DXSDK_TOOLCHAIN={a.toolchain.resolve()}", "-DCMAKE_BUILD_TYPE=Release",
         f"-DCMAKE_NM={a.toolchain.resolve()}/bin/powerpc-xsdk-elf-nm",
         f"-DCMAKE_OBJCOPY={a.toolchain.resolve()}/bin/powerpc-xsdk-elf-objcopy")
@@ -111,6 +118,10 @@ def main():
     if elf_members(archive) != 1600:
         raise ValueError("PPC32 big-endian ELF member count differs")
     print(f"GALAXY_FULL_GAME_PPC_COMPILE PASS: 1596 original Game + 4 provider members, PowerPC, {archive.stat().st_size} bytes", flush=True)
+    # Cache only successful compilation objects after exact member/ELF audit.
+    # A later executable link may fail independently; it still fails the job.
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+        out.write("archive_verified=true\n")
 
     finished = []
     failed = []
