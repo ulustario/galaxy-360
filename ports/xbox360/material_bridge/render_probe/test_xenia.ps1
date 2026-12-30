@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$Xex,
     [Parameter(Mandatory=$true)][string]$Archive,
-    [Parameter(Mandatory=$true)][string]$Output
+    [Parameter(Mandatory=$true)][string]$Output,
+    [switch]$RealFrame
 )
 $ErrorActionPreference = 'Stop'
 $Expected = '43204eb2fcf12c8e0ffaca3c2fa9f399f4f00bc8ef689b8c30f1d4d5ab18c3b3'
@@ -22,7 +23,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Xenia extraction failed' }
 $exe = Get-ChildItem -Path $emu -Filter xenia_canary.exe -Recurse | Select-Object -First 1
 if (!$exe) { throw 'Xenia executable missing' }
 New-Item -ItemType File -Path (Join-Path $exe.DirectoryName 'portable.txt') | Out-Null
-$guest = Join-Path $game 'galaxy_material_render.xex'
+$baseName = if ($RealFrame) { 'galaxy_real_frame_gpu' } else { 'galaxy_material_render' }
+$marker = if ($RealFrame) { 'GALAXY_REAL_FRAME_GPU PASS' } else { 'GALAXY_MATERIAL_RENDER PASS' }
+$guest = Join-Path $game "$baseName.xex"
 Copy-Item $Xex $guest
 New-Item -ItemType File -Path (Join-Path $game 'dbgprint.txt') | Out-Null
 $log = Join-Path $Output 'xenia.log'
@@ -46,7 +49,7 @@ try {
         if (Test-Path $log) {
             $lines=Get-Content -Path $log -Raw -ErrorAction SilentlyContinue
             if ($lines -match 'exit: status [1-9][0-9]*(?:\D|$)') { throw 'Guest returned nonzero status' }
-            if ($lines -match 'GALAXY_MATERIAL_RENDER PASS' -and $lines -match 'GALAXY_MATERIAL_BUNDLE entries=4 matched=4' -and $lines -match 'runtime_compiled=0 runtime_read=0' -and $lines -match 'exit: status 0(?:\D|$)') {
+            if ($lines -match $marker -and $lines -match 'GALAXY_MATERIAL_BUNDLE entries=4 matched=4' -and $lines -match 'runtime_compiled=0 runtime_read=0' -and $lines -match 'exit: status 0(?:\D|$)') {
                 $success = $true; break
             }
         }
@@ -54,9 +57,10 @@ try {
         Start-Sleep -Milliseconds 500
     }
     if (!$success) { throw 'Xenia failed to prove guest PASS and exit status 0' }
-    $ppm = Join-Path $game 'galaxy_material_render.ppm'
+    $ppm = Join-Path $game "$baseName.ppm"
     if (!(Test-Path $ppm)) { throw 'Guest readback PPM missing' }
-    & python (Join-Path $PSScriptRoot 'verify_ppm.py') $ppm
+    $oracle = if ($RealFrame) { Join-Path $PSScriptRoot '../frame_consumer/verify_frame_ppm.py' } else { Join-Path $PSScriptRoot 'verify_ppm.py' }
+    & python $oracle $ppm
     if ($LASTEXITCODE -ne 0) { throw 'Host PPM oracle failed' }
 } finally {
     if ($process -and !$process.HasExited) { Stop-Process -Id $process.Id }
