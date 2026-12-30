@@ -81,3 +81,47 @@ GCC `-Wno-narrowing` per il solo C++: le tabelle legacy con -1 unsigned e flag
 bool numerici mantengono le conversioni (verificate ricompilando i tre TU reali
 AudBgmSetting, AudStageBgmTable e TripodBossKillerGeneraterCircle). Non sopprime
 errori di overload, puntatore, chiamate o formato.
+
+
+## Risultato completo host, gate PPC pronto
+
+Il primo make -k del gruppo all ha compilato 1588/1596 TU originali e 4/4
+provider. Sono fallite soltanto otto TU: cinque per narrowing legacy intenzionale
+(la policy originale Clang è ora riprodotta da `-Wno-narrowing` CXX), due per
+ambiguità fra overload puntatore e indice zero, una per specializzazioni vuote
+di distruttore dopo istanziazione (generico già identico). Correzioni:
+`scripts/stage_game_gcc_x360.py --tree "$NEBULA"` (gruppi MapObj, Screen, AreaObj)
+e `scripts/stage_game_audio_gcc_x360.py --stage "$NEBULA"` (audio). Ri-compilate
+solo le otto TU fallite, 8/8 PASS; archive reale 1600 membri, 53MiB host.
+
+Test isolamento dell'intero archive:
+- 17 CRT strong, 9 nomi libm import, 570 riferimenti rimappati.
+- 9 operatori allocazione strong, 2537 riferimenti rimappati, altri simboli invariati.
+
+Il primo whole-archive link ha trovato soltanto due vtable mancanti, di
+AreaForm e SimpleBreakableObjBase. I metodi base dichiarati virtual non avevano
+alcun corpo nei 1596 sorgenti e tutte le classi concrete li ridefiniscono.
+Lo stage GCC li dichiara pure virtual, senza implementazioni inventate e senza
+modificare layout/dispatch delle classi concrete. Tutte le nove unità dipendenti
+ricompilate PASS. Secondo link dell'intero archive isolato: **zero simboli
+game irrisolti**. Il vero eseguibile host data-free chiama soltanto
+`nebula_game_attach`, prova null/size/version, verifica i sei export e il vero
+mod API. Costruttori/distruttori globali e attach riusciti; marker
+`GALAXY_FULL_GAME_ATTACH_HOST PASS` e exit0. Nessun avvio di game_main,
+nessuna risorsa gioco e nessun provider simulato.
+
+Per il vero gate PowerPC, usare group all, tutti i sorgenti Game/ e include
+frammenti, i tre C math/CRT originali, e gli stage descritti sopra:
+```sh
+cmake -S ports/xbox360/game_archive -B build/game-full \
+  -DGALAXY_NEBULA_TREE="$NEBULA" -DGALAXY_GAME_GROUP=all \
+  -DCMAKE_TOOLCHAIN_FILE="$XSDK/cmake/xsdk.cmake" -DXSDK_TOOLCHAIN="$XSDK_TOOLCHAIN"
+cmake --build build/game-full --target galaxy_full_game_attach_test
+```
+Il gate xsdk collega esplicitamente **tutto** l'archive isolato (FULL_CRT +
+WHOLE_ARCHIVE, mai quello raw), genera XEX e attende
+`GALAXY_FULL_GAME_ATTACH_PPC PASS` + exit0 in Xenia. Questo verifica la build
+e attach PPC prima dell'integrazione con l'host renderer/asset/audio reale.
+Non equivale al gioco avviabile su console; i dati forniti dall'utente e
+l'host completo restano separati. Al momento del commit il gate target non è
+ancora stato eseguito.
