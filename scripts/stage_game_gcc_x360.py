@@ -1,7 +1,22 @@
 #!/usr/bin/env python3
-"""Correzioni esatte GCC dei gruppi MapObj e Screen (pin Nebula)."""
+"""Correzioni esatte GCC del codice Game (pin Nebula)."""
 from pathlib import Path
 import argparse
+
+def stage_c_prelude(tree):
+    # Le sole TU C originali, NebulaFormat.c e NebulaModule.c, non usano
+    # char16_t/char32_t o conversioni mbrtoc*. Newlib xsdk non ha uchar.h.
+    # Non inventare typedef/API: il ramo C++ (char16_t builtin) resta invariato.
+    p=tree/'native/include/nebula_prelude.h'
+    s=p.read_text()
+    old='#include <math.h>\n#include <uchar.h>'
+    new='''#include <math.h>
+#if !defined(__XSDK__) || __has_include(<uchar.h>)
+#include <uchar.h>
+#endif'''
+    if s.count(old)==1 and new not in s:p.write_text(s.replace(old,new,1))
+    elif s.count(new)!=1 or old in s:raise ValueError('anchor prelude C inatteso')
+    print('GALAXY_GAME_GCC_C_PRELUDE_STAGE PASS')
 
 def stage_mapobj(tree):
     # MapObj: corrispondenza esatta dell'indice.
@@ -69,6 +84,7 @@ if __name__=='__main__':
     p.add_argument('--tree',type=Path,required=True)
     p.add_argument('--group',choices=('all','MapObj','Screen','AreaObj'),default='all')
     a=p.parse_args();tree=a.tree.resolve()
+    stage_c_prelude(tree)
     if a.group in ('all','MapObj'):stage_mapobj(tree)
     if a.group in ('all','Screen'):stage_screen(tree)
     if a.group in ('all','MapObj','AreaObj'):stage_abstract_bases(tree)
