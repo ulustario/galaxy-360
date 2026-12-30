@@ -22,5 +22,15 @@
       "native/math/src/nebula_math.c"
     ],
     "timeout": 120
+  },
+  {
+    "id": "asset-store",
+    "source": "ports/xbox360/asset_store_probe",
+    "target": "galaxy_asset_store_le_test",
+    "script": "ports/xbox360/test_guest_cpu.ps1",
+    "markers": [
+      "GALAXY_NBSTORE_LE PASS: NBSTORE v18, unaligned index, offsets >4 GiB, bounded read and malformed rejection"
+    ],
+    "timeout": 120
   }
 ]
