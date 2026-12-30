@@ -53,6 +53,13 @@ bool bundle_ok() {
     xsdk_log_write("GALAXY_MATERIAL_BUNDLE entries=%u matched=%u",v4x_shader_bundle.count,matched);
     return matched==4;
 }
+struct StateOverride {
+    VkPipelineRasterizationStateCreateInfo raster{};
+    VkPipelineDepthStencilStateCreateInfo depth{};
+    VkPipelineMultisampleStateCreateInfo multisample{};
+    VkPipelineColorBlendAttachmentState colour{};
+};
+struct FrameGpuDraw { ProgramGpu* pipeline; VkDeviceSize offset; uint32_t count; };
 struct Context {
     VkInstance instance=VK_NULL_HANDLE;VkPhysicalDevice physical=VK_NULL_HANDLE;VkDevice d=VK_NULL_HANDLE;VkQueue q=VK_NULL_HANDLE;
     VkPhysicalDeviceMemoryProperties memory{};VkPhysicalDeviceFeatures features{};VkPhysicalDeviceProperties props{};
@@ -60,7 +67,7 @@ struct Context {
     VkRenderPass pass=VK_NULL_HANDLE;VkFramebuffer fb=VK_NULL_HANDLE;VkDescriptorPool descriptors=VK_NULL_HANDLE;
     VkSampler sampler=VK_NULL_HANDLE;Image target{},depth{},tex{};
     Buffer vertices{},vertex_ubo{},pixel_ubo{},upload{},readback{};
-    ProgramGpu flat{},textured{};VkDescriptorSet sets[4]{};
+    ProgramGpu flat{},textured{},textured_alpha{};VkDescriptorSet sets[4]{};
     bool in_flight=false;
     ~Context() {
         if(d&&in_flight&&vkDeviceWaitIdle(d)!=VK_SUCCESS) {
@@ -70,7 +77,7 @@ struct Context {
             if(fence)vkDestroyFence(d,fence,nullptr);
             if(pool)vkDestroyCommandPool(d,pool,nullptr);
             if(descriptors)vkDestroyDescriptorPool(d,descriptors,nullptr);
-            destroy(flat);destroy(textured);
+            destroy(flat);destroy(textured);destroy(textured_alpha);
             if(fb)vkDestroyFramebuffer(d,fb,nullptr);
             if(pass)vkDestroyRenderPass(d,pass,nullptr);
             if(sampler)vkDestroySampler(d,sampler,nullptr);
@@ -173,7 +180,7 @@ struct Context {
         fi.renderPass=pass;fi.attachmentCount=2;fi.pAttachments=views;fi.width=fi.height=side;fi.layers=1;
         CHECK(vkCreateFramebuffer(d,&fi,nullptr,&fb));return true;
     }
-    bool pipeline(Program program,ProgramGpu& p,const uint32_t* vs,size_t vsbytes,const uint32_t* ps,size_t psbytes) {
+    bool pipeline(Program program,ProgramGpu& p,const uint32_t* vs,size_t vsbytes,const uint32_t* ps,size_t psbytes,const StateOverride* state=nullptr) {
         VkShaderModuleCreateInfo mi{};mi.sType=VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;mi.codeSize=vsbytes;mi.pCode=vs;
         CHECK(vkCreateShaderModule(d,&mi,nullptr,&p.vs));mi.codeSize=psbytes;mi.pCode=ps;CHECK(vkCreateShaderModule(d,&mi,nullptr,&p.ps));
         std::array<VkDescriptorSetLayoutBinding,3> bindings{};VkDescriptorSetLayoutCreateInfo li{};li.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -195,7 +202,9 @@ struct Context {
         ra.frontFace=VK_FRONT_FACE_COUNTER_CLOCKWISE;ra.lineWidth=1.0f;
         VkPipelineMultisampleStateCreateInfo ms{};ms.sType=VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;ms.rasterizationSamples=VK_SAMPLE_COUNT_1_BIT;
         VkPipelineDepthStencilStateCreateInfo ds{};ds.sType=VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;ds.depthTestEnable=ds.depthWriteEnable=VK_TRUE;ds.depthCompareOp=VK_COMPARE_OP_GREATER;
-        VkPipelineColorBlendAttachmentState blend{};blend.colorWriteMask=15;VkPipelineColorBlendStateCreateInfo cb{};cb.sType=VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;cb.attachmentCount=1;cb.pAttachments=&blend;
+        VkPipelineColorBlendAttachmentState blend{};blend.colorWriteMask=15;
+        if(state){ra=state->raster;ds=state->depth;ms=state->multisample;blend=state->colour;}
+        VkPipelineColorBlendStateCreateInfo cb{};cb.sType=VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;cb.attachmentCount=1;cb.pAttachments=&blend;
         VkGraphicsPipelineCreateInfo g{};g.sType=VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;g.stageCount=2;g.pStages=stages;
         g.pVertexInputState=&vi;g.pInputAssemblyState=&ia;g.pViewportState=&vsci;g.pRasterizationState=&ra;g.pMultisampleState=&ms;g.pDepthStencilState=&ds;g.pColorBlendState=&cb;
         g.layout=p.layout;g.renderPass=pass;
@@ -270,7 +279,7 @@ struct Context {
         b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;b.image=i.handle;b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
         vkCmdPipelineBarrier(cmd,ss,ts,0,0,nullptr,0,nullptr,1,&b);
     }
-    bool render() {
+    bool render(const FrameGpuDraw* draws=nullptr) {
         VkCommandBufferBeginInfo begin{};begin.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         CHECK(vkBeginCommandBuffer(cmd,&begin));
         transition(tex,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,0,VK_ACCESS_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);
@@ -281,13 +290,14 @@ struct Context {
         VkClearValue clears[2]{};clears[0].color.float32[2]=1;clears[0].color.float32[3]=1;clears[1].depthStencil={0,0};
         VkRenderPassBeginInfo rb{};rb.sType=VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;rb.renderPass=pass;rb.framebuffer=fb;rb.renderArea={{0,0},{side,side}};
         rb.clearValueCount=2;rb.pClearValues=clears;vkCmdBeginRenderPass(cmd,&rb,VK_SUBPASS_CONTENTS_INLINE);
-        const VkDeviceSize offset=0;
         for(unsigned n=0;n<4;++n) {
-            auto& p=n<2?flat:textured;
+            auto& p=draws?*draws[n].pipeline:(n<2?flat:textured);
+            const VkDeviceSize offset=draws?draws[n].offset:0;
+            const uint32_t count=draws?draws[n].count:6;
             vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,p.pipeline);
             vkCmdBindVertexBuffers(cmd,0,1,&vertices.handle,&offset);
             vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,p.layout,0,1,&sets[n],0,nullptr);
-            vkCmdDraw(cmd,6,1,0,0);
+            vkCmdDraw(cmd,count,1,0,0);
         }
         vkCmdEndRenderPass(cmd);copy.imageExtent={side,side,1};
         vkCmdCopyImageToBuffer(cmd,target.handle,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,readback.handle,1,&copy);
@@ -338,6 +348,7 @@ struct Context {
     }
 };
 }
+#if !defined(GALAXY_MATERIAL_RENDER_AS_PROVIDER)
 int main() {
     Context c;
     // Explicit phase markers also cover validation paths before any VkResult.
@@ -354,3 +365,5 @@ int main() {
     xsdk_log_write("GALAXY_MATERIAL_RENDER PASS: precompiled flat and textured UBO, depth and both alpha paths");
     return 0;
 }
+
+#endif
