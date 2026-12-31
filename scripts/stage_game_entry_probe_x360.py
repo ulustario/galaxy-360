@@ -17,11 +17,31 @@ extern "C" void GalaxyDestroyBootProbeArenas();
 extern "C" int GalaxyGameInitCheckpoint(int,const void*,const void*,const void*,const void*) __attribute__((weak));
 extern "C" int GalaxyGameArchiveCheckpoint(int,const void*,const void*,const void*,const void*,const void*,const void*) __attribute__((weak));
 static int sGameInitProbeStatus=-1;
+// Solo diagnostica terminale: nessun cambiamento a chiamate/condizioni originali.
+static __attribute__((noinline)) void galaxyEntryTrace(const char* phase) {
+    if(GalaxyGameEntryComplete)nebula_log("GALAXY_ENTRY_TRACE %s\\n",phase);
+}
+#define GALAXY_ENTRY_TRACE(phase) galaxyEntryTrace(phase)
+#else
+#define GALAXY_ENTRY_TRACE(phase) ((void)0)
 #endif
 extern "C" void nebula_game_main(void) {''')
+    text=one(text,'''    NebulaArena::create(nullptr);
+    Ui::LytInit();
+    Arenas::create();''','''    GALAXY_ENTRY_TRACE("game_main entered/root begin");
+    NebulaArena::create(nullptr);
+    GALAXY_ENTRY_TRACE("root created/ui begin");
+    Ui::LytInit();
+    GALAXY_ENTRY_TRACE("ui complete/arenas begin");
+    Arenas::create();
+    GALAXY_ENTRY_TRACE("arenas created");''')
     text=one(text,'''    Arenas::permanent()->makeCurrent();
     SingletonHolder< GameSystem >::init();''','''    Arenas::permanent()->makeCurrent();
+    GALAXY_ENTRY_TRACE("permanent current");
 #if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
+    if(GalaxyGameEntryComplete)nebula_log("GALAXY_ENTRY_TRACE hooks entry=%p init=%p archive=%p\\n",
+        reinterpret_cast<void*>(GalaxyGameEntryCheckpoint),reinterpret_cast<void*>(GalaxyGameInitCheckpoint),
+        reinterpret_cast<void*>(GalaxyGameArchiveCheckpoint));
     // Solo il gate dedicato fornisce entrambe le callback. Nessun cambio
     // al percorso originale negli altri XEX; macro assente in produzione.
     if(GalaxyGameEntryCheckpoint && GalaxyGameEntryComplete && !GalaxyGameInitCheckpoint && !GalaxyGameArchiveCheckpoint){
@@ -57,7 +77,12 @@ extern "C" void nebula_game_main(void) {''')
         GalaxyGameEntryComplete(result);
     }
 #endif
-    SingletonHolder< GameSystem >::init();''')
+    GALAXY_ENTRY_TRACE("singleton begin");
+    SingletonHolder< GameSystem >::init();
+    GALAXY_ENTRY_TRACE("singleton created");''')
+    text=one(text,'''    SingletonHolder< GameSystem >::get()->init();''','''    GALAXY_ENTRY_TRACE("GameSystem::init begin");
+    SingletonHolder< GameSystem >::get()->init();
+    GALAXY_ENTRY_TRACE("GameSystem::init returned");''')
     text=one(text,'''    GameSystem* pGameSystem = SingletonHolder< GameSystem >::get();
 
     pGameSystem->drawFrame();''','''    GameSystem* pGameSystem = SingletonHolder< GameSystem >::get();
@@ -67,14 +92,18 @@ extern "C" void nebula_game_main(void) {''')
         // prima delle sue arene. Il puntatore statico non viene riusato.
         const auto address=reinterpret_cast<uintptr_t>(pGameSystem);
         auto* root=NebulaArena::root();
+        GALAXY_ENTRY_TRACE("singleton delete begin");
         delete pGameSystem;
+        GALAXY_ENTRY_TRACE("singleton delete complete");
         // La classe di blocco deve tornare disponibile in root, non
         // sul CRT host o nell'arena corrente permanent.
         void* recycled=root->alloc(sizeof(GameSystem),4);
         int result=sGameInitProbeStatus;
         if(!recycled||reinterpret_cast<uintptr_t>(recycled)!=address)result=5;
         root->free(recycled);
+        GALAXY_ENTRY_TRACE("recycle complete/arenas destroy begin");
         GalaxyDestroyBootProbeArenas();
+        GALAXY_ENTRY_TRACE("arenas destroyed");
         if(NebulaArena::root()||NebulaArena::current()||Arenas::permanent()||
            Arenas::game()||Arenas::scene()||Arenas::sceneFiles())result=4;
         GalaxyGameEntryComplete(result);
@@ -84,8 +113,11 @@ extern "C" void nebula_game_main(void) {''')
     pGameSystem->drawFrame();''')
     text=one(text,'''    pHost->mods_start(pHost->user);
     Frame::registerPipelineList();
-    mObjHolder = new GameSystemObjHolder();''','''    pHost->mods_start(pHost->user);
+    mObjHolder = new GameSystemObjHolder();''','''    GALAXY_ENTRY_TRACE("mods_start begin");
+    pHost->mods_start(pHost->user);
+    GALAXY_ENTRY_TRACE("mods_start complete/pipeline lookup begin");
     Frame::registerPipelineList();
+    GALAXY_ENTRY_TRACE("pipeline lookup complete");
 #if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
     if(GalaxyGameInitCheckpoint && GalaxyGameEntryComplete && !GalaxyGameArchiveCheckpoint){
         // Entrambe le chiamate originali sopra sono gia' avvenute.
@@ -99,7 +131,9 @@ extern "C" void nebula_game_main(void) {''')
             !mSpine&&!mSequenceDirector&&!mErrorWatcher&&!mFontHolder&&!mObjHolder&&
             !mSceneController&&!mHomeButtonLayout&&!mSystemWipeHolder&&
             !mIsExecuteLoadSystemArchive&&!mWasSceneHeld&&!mIsSceneResumed;
+        GALAXY_ENTRY_TRACE("prefix callback begin");
         sGameInitProbeStatus=GalaxyGameInitCheckpoint(valid?0:1,this,root,permanent,game);
+        GALAXY_ENTRY_TRACE("prefix callback returned");
         return;
     }
 #endif
@@ -110,6 +144,7 @@ extern "C" void nebula_game_main(void) {''')
 #include "Game/NameObj/NameObj.hpp"
 #include "Game/Util/FileUtil.hpp"
 #include "Game/System/Language.hpp"
+#include <nebula_module.h>
 #endif''')
     text=one(text,'''    mObjHolder = new GameSystemObjHolder();
     mFontHolder = new GameSystemFontHolder();''','''    mObjHolder = new GameSystemObjHolder();
