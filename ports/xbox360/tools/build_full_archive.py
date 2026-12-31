@@ -60,11 +60,14 @@ def main():
     parser.add_argument("--output", type=pathlib.Path, required=True)
     parser.add_argument("--native-host", action="store_true", help="Also try actual common native host missing-data gate")
     parser.add_argument("--native-host-positive", action="store_true", help="Also try genuine host attach and services with synthetic NBSTORE")
+    parser.add_argument("--native-game-entry", action="store_true", help="Actual original game_main preasset arena checkpoint")
     parser.add_argument("--material-pack", type=pathlib.Path, help="Try real Frame GPU gate with verified native pack")
     parser.add_argument("--compiler-launcher", default="", help="Optional verified local C/C++ cache launcher; empty means direct compiler")
     a = parser.parse_args()
     if a.native_host_positive and not a.native_host:
         parser.error("--native-host-positive requires --native-host")
+    if a.native_game_entry and not a.native_host_positive:
+        parser.error("--native-game-entry requires --native-host-positive")
     if a.compiler_launcher:
         launcher=pathlib.Path(a.compiler_launcher)
         if not launcher.is_absolute() or not launcher.is_file() or not os.access(launcher,os.X_OK):
@@ -99,7 +102,9 @@ def main():
     run(sys.executable, ROOT/"scripts/stage_sound_command_x360.py", "--stage", source)
     run(sys.executable, ROOT/"scripts/stage_game_audio_gcc_x360.py", "--stage", source)
     run(sys.executable, ROOT/"scripts/stage_game_gcc_x360.py", "--tree", source)
-    def configure(host=False,pack="",positive=False):
+    if a.native_game_entry:
+        run(sys.executable, ROOT/"scripts/stage_game_entry_probe_x360.py", "--tree", source)
+    def configure(host=False,pack="",positive=False,game_entry=False):
         run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
         f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", f"-DV4X_ROOT={a.v4x.resolve()}",
         f"-DCMAKE_TOOLCHAIN_FILE={a.xsdk.resolve()/'cmake/xsdk.cmake'}",
@@ -110,6 +115,8 @@ def main():
         f"-DCMAKE_OBJCOPY={a.toolchain.resolve()}/bin/powerpc-xsdk-elf-objcopy",
         f"-DGALAXY_NATIVE_HOST_GATE={'ON' if host else 'OFF'}",
         f"-DGALAXY_NATIVE_HOST_POSITIVE_GATE={'ON' if positive else 'OFF'}",
+        f"-DGALAXY_GAME_ENTRY_ARCHIVE_TEST={'ON' if a.native_game_entry else 'OFF'}",
+        f"-DGALAXY_NATIVE_GAME_ENTRY_GATE={'ON' if game_entry else 'OFF'}",
         f"-DGALAXY_MATERIAL_PACK={pack}")
     configure()
     run("cmake", "--build", build, "--target", "galaxy_raw_game", "--parallel", "4", "--", "-k", "0")
@@ -219,18 +226,33 @@ def main():
             build_gate("native-host-missing-data","galaxy_native_host_missing_data_test",
                 ["GALAXY_NATIVE_HOST_MISSING_DATA PASS"])
         attempt("native-host-missing-data",host_gate)
+    positive_staged = False
     if a.native_host_positive:
         def host_positive_gate():
+            nonlocal host_staged, positive_staged
             # The existing negative XEX was built with no test hook. The
             # positive gate shares its common providers and full archive,
             # but compiles the original host_main with a scoped probe macro.
             if not host_staged:
                 run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
+                host_staged = True
             run(sys.executable, ROOT/"scripts/stage_host_positive_probe_x360.py", "--tree", source)
+            positive_staged = True
             configure(host=True,positive=True)
             build_gate("native-host-positive","galaxy_native_host_positive_test",
                 ["GALAXY_NATIVE_HOST_POSITIVE PASS"])
         attempt("native-host-positive",host_positive_gate)
+    if a.native_game_entry:
+        def game_entry_gate():
+            if not host_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
+            if not positive_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_positive_probe_x360.py", "--tree", source)
+            configure(host=True,positive=True,game_entry=True)
+            build_gate("native-game-entry","galaxy_native_host_game_entry_test",
+                ["GALAXY_GAME_ENTRY_ARENAS regions=3 reserved_delta=402653184 committed_delta=3145728 owner_valid=1",
+                 "GALAXY_NATIVE_GAME_ENTRY PASS"])
+        attempt("native-game-entry",game_entry_gate)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         out.write("matrix="+json.dumps({"include":finished},separators=(",",":"))+"\n")
     return 1 if failed else 0
