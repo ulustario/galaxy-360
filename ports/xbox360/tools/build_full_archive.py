@@ -69,6 +69,7 @@ def main():
     parser.add_argument("--native-game-message", action="store_true", help="Actual object-holder message initialization with bounded cooked data")
     parser.add_argument("--native-game-controls", action="store_true", help="Actual complete object-holder control/display initialization")
     parser.add_argument("--native-layout-plain", action="store_true", help="Actual sized NLYT plain-pane/group layout with independent endian oracle")
+    parser.add_argument("--native-game-error-watcher", action="store_true", help="Actual complete GameSystem init with strict ErrorWatcher sized layout")
     parser.add_argument("--material-pack", type=pathlib.Path, help="Try real Frame GPU gate with verified native pack")
     parser.add_argument("--glyph-pack", type=pathlib.Path, help="Try actual CharWriter glyph GPU gate with verified native pack")
     parser.add_argument("--picture-pack", type=pathlib.Path, help="Try original J2D sampled capture GPU with verified native pack")
@@ -92,6 +93,8 @@ def main():
         parser.error("--native-game-message requires --native-game-scene")
     if a.native_game_controls and not a.native_game_message:
         parser.error("--native-game-controls requires --native-game-message")
+    if a.native_game_error_watcher and (not a.native_game_controls or not a.native_layout_plain):
+        parser.error("--native-game-error-watcher requires --native-game-controls and --native-layout-plain")
     if a.glyph_pack and not a.native_game_font:
         parser.error("--glyph-pack requires --native-game-font shared synthetic NFNT")
     if a.compiler_launcher:
@@ -168,7 +171,10 @@ def main():
         raw=fixture.read_bytes()
         if len(raw)!=632 or raw[:4]!=b"NLYT" or hashlib.sha256(raw).hexdigest()!="3808b8ff5c04f64b9dd39f8d98c8435da1d23b4537760255bd10e085f52e0bbf":
             raise ValueError("Unexpected synthetic NLYT fixture shape")
-    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False,glyph_pack="",game_sequence=False,game_scene=False,frame_pass=False,game_message=False,picture_pack="",game_controls=False,layout_plain=False):
+    if a.native_game_error_watcher:
+        run(sys.executable, ROOT/"scripts/stage_layout_manager_plain_x360.py", "--tree",source)
+        run(sys.executable, ROOT/"scripts/stage_game_error_watcher_probe_x360.py", "--tree",source)
+    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False,glyph_pack="",game_sequence=False,game_scene=False,frame_pass=False,game_message=False,picture_pack="",game_controls=False,layout_plain=False,game_error=False):
         run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
         f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", f"-DV4X_ROOT={a.v4x.resolve()}",
         f"-DCMAKE_TOOLCHAIN_FILE={a.xsdk.resolve()/'cmake/xsdk.cmake'}",
@@ -192,7 +198,9 @@ def main():
         f"-DGALAXY_MATERIAL_PACK={pack}", f"-DGALAXY_GLYPH_PACK={glyph_pack}",
         f"-DGALAXY_GAME_FRAME_PASS_GATE={'ON' if frame_pass else 'OFF'}",
         f"-DGALAXY_PICTURE_PACK={picture_pack}",
-        f"-DGALAXY_NATIVE_LAYOUT_PLAIN_GATE={'ON' if layout_plain else 'OFF'}")
+        f"-DGALAXY_NATIVE_LAYOUT_PLAIN_GATE={'ON' if layout_plain else 'OFF'}",
+        f"-DGALAXY_GAME_ERROR_WATCHER_ARCHIVE_TEST={'ON' if a.native_game_error_watcher else 'OFF'}",
+        f"-DGALAXY_NATIVE_GAME_ERROR_WATCHER_GATE={'ON' if game_error else 'OFF'}")
     configure()
     run("cmake", "--build", build, "--target", "galaxy_raw_game", "--parallel", "4", "--", "-k", "0")
     archive = build/"libgalaxy_raw_game.a"
@@ -252,7 +260,7 @@ def main():
                 raise ValueError(f"{target}: missing XEX2")
         # Simboli e istruzioni reali dei due ingressi per confrontare il
         # controllo debole al link PPC; non copiare il binario ELF intero.
-        if gate in ("native-game-entry","native-game-init-prefix","native-game-archive-holder","native-game-nfnt-holder","native-game-sequence","native-game-scene","native-game-message","native-game-controls"):
+        if gate in ("native-game-entry","native-game-init-prefix","native-game-archive-holder","native-game-nfnt-holder","native-game-sequence","native-game-scene","native-game-message","native-game-controls","native-game-error-watcher"):
             elf=pathlib.Path((build/(target+".elf-path.txt")).read_text().strip())
             if not elf.is_file() or elf.open("rb").read(4)!=b"\x7fELF":
                 raise ValueError(f"{target}: missing linked ELF for entry diagnostics")
@@ -266,7 +274,7 @@ def main():
                 raise ValueError(f"{target}: missing .text for weak hook audit")
             text_size,text_base=(int(v,16) for v in text_section.groups())
             disassembly=[]
-            for symbol in ("nebula_game_run","nebula_game_main","_ZN10GameSystem4initEv","GalaxyGameInitCheckpoint","GalaxyGameArchiveCheckpoint","GalaxyGameFontCheckpoint","GalaxyGameSequenceCheckpoint","GalaxyGameSceneCheckpoint","GalaxyGameMessageCheckpoint","GalaxyGameControlsCheckpoint"):
+            for symbol in ("nebula_game_run","nebula_game_main","_ZN10GameSystem4initEv","GalaxyGameInitCheckpoint","GalaxyGameArchiveCheckpoint","GalaxyGameFontCheckpoint","GalaxyGameSequenceCheckpoint","GalaxyGameSceneCheckpoint","GalaxyGameMessageCheckpoint","GalaxyGameControlsCheckpoint","GalaxyGameErrorWatcherCheckpoint"):
                 body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf)
                 disassembly.append(body)
                 if symbol in ("nebula_game_main","_ZN10GameSystem4initEv"):
@@ -275,7 +283,7 @@ def main():
                     for address,name in re.findall(r"\bb(?:l)?\s+([0-9a-fA-F]+)\s+<([^>]+)>",body):
                         if not text_base<=int(address,16)<text_base+text_size or name.startswith("GalaxyGame"):
                             raise ValueError(f"{target}: direct weak/out-of-text call {symbol} -> {address} {name}")
-            if gate in ("native-game-message","native-game-controls"):
+            if gate in ("native-game-message","native-game-controls","native-game-error-watcher"):
                 for symbol in ("_ZN19GameSystemObjHolder4initEv","_ZN19GameSystemObjHolder19initMessageResourceEv",
                                "_ZN11MessageDataC1EPKc","_ZNK23MessageEditorMessageTag12getTagLengthEv",
                                "_ZN13MessageSystem22getSystemMessageDirectEP15TalkMessageInfoPKc"):
@@ -288,13 +296,29 @@ def main():
                         if symbol!="_ZN11MessageDataC1EPKc" or f"<{alias}>:" not in body:
                             raise ValueError(f"{target}: missing original message symbol {symbol}")
                     disassembly.append(body)
-            if gate == "native-game-controls":
+            if gate in ("native-game-controls","native-game-error-watcher"):
                 for symbol in ("_ZN12PlayerInputs6updateEv","_ZN17PlayerInputReader4readEi",
                                "_ZN11GameTexture12createTargetEff","_ZN21CaptureScreenDirector20requestCaptureTimingEPKc",
                                "_ZN15ScreenPreserver8activateEv"):
                     body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf)
                     if f"<{symbol}>:" not in body:
                         raise ValueError(f"{target}: missing original controls symbol {symbol}")
+                    disassembly.append(body)
+            if gate == "native-game-error-watcher":
+                for symbol,alias in (("_ZN22GameSystemErrorWatcherC1Ev","_ZN22GameSystemErrorWatcherC2Ev"),
+                                     ("_ZN18ErrorMessageWindow4initERK9TableIter",None),
+                                     ("_ZN13LayoutManager7initArcEPKcS1_",None),
+                                     ("_ZN2Ui6Layout15BuildPlainSizedEPKvjPNS_16ResourceAccessorE",None),
+                                     ("_ZN22GameSystemErrorWatcher8movementEv",None),
+                                     ("_ZN24GameSystemRestartProcessC1Ev","_ZN24GameSystemRestartProcessC2Ev"),
+                                     ("_ZN16HomeButtonLayoutC1Ev","_ZN16HomeButtonLayoutC2Ev")):
+                    body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf)
+                    if f"<{symbol}>:" not in body:
+                        if not alias:
+                            raise ValueError(f"{target}: missing original final init symbol {symbol}")
+                        body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={alias}",elf)
+                        if f"<{alias}>:" not in body:
+                            raise ValueError(f"{target}: missing original final init constructor {symbol}")
                     disassembly.append(body)
             print(f"GALAXY_ENTRY_WEAK_LINK PASS: {target}, typed indirect hooks, no direct GalaxyGame or out-of-text calls",flush=True)
             (build/(gate+"-disasm.txt")).write_text("\n".join(disassembly))
@@ -557,6 +581,23 @@ def main():
                  "GALAXY_GAME_CONTROLS owned=34 pads=2 neutral=1 reset=1 pointers=2 target=640x456 capture_priority=1 no_copy=1 committed_delta=2097152",
                  "GALAXY_NATIVE_GAME_CONTROLS PASS"])
         attempt("native-game-controls",game_controls_gate)
+    if a.native_game_error_watcher:
+        def game_error_watcher_gate():
+            if not host_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
+            if not positive_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_positive_probe_x360.py", "--tree", source)
+            configure(host=True,positive=True,game_entry=True,game_init=True,game_archive=True,game_font=True,game_sequence=True,game_scene=True,game_message=True,game_controls=True,game_error=True)
+            build_gate("native-game-error-watcher","galaxy_native_game_error_watcher_test",
+                ["GALAXY_GAME_NFNT_HOLDER bytes=2208 glyphs=2 pages=2 sheet=16x8 raw_unchanged=1 second_copy=1 truncated_rejected=1 committed_delta=2097152",
+                 "GALAXY_GAME_SEQUENCE spine=1 director=1 owned=33 save_uninitialized=1 story_step=1 registry=2 temp_counter=1 committed_delta=2097152",
+                 "GALAXY_GAME_SCENE defaults=1 owned=7 intermission_step=1 placement_copy=1 request_guard=1 committed_delta=2097152",
+                 "GALAXY_GAME_MESSAGE nmsg=160 ntbl=192 records=2 tag=1 nodes=3 signed_float=1 raw_unchanged=1 second_copy=1 speaker_arena=1 layout_holder=1 committed_delta=2097152",
+                 "GALAXY_GAME_CONTROLS owned=34 pads=2 neutral=1 reset=1 pointers=2 target=640x456 capture_priority=1 no_copy=1 committed_delta=2097152",
+                 "GALAXY_LAYOUTMANAGER_PLAIN bytes=632 panes=5 groups=2",
+                 "GALAXY_GAME_ERROR_WATCHER layout=632 panes=5 groups=2 hidden=1 no_warning_tick=1 restart_idle=1 home_deferred=1 audio_pending=1 raw_unchanged=1 committed_delta=2097152",
+                 "GALAXY_NATIVE_GAME_ERROR_WATCHER PASS"])
+        attempt("native-game-error-watcher",game_error_watcher_gate)
     if a.glyph_pack:
         def glyph_gpu_gate():
             pack=a.glyph_pack.resolve()
