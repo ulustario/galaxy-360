@@ -300,17 +300,6 @@ def main():
     print(f"GALAXY_FULL_GAME_PPC_COMPILE PASS: 1596 original Game + 4 provider members, PowerPC, {archive.stat().st_size} bytes", flush=True)
     # Cache only successful compilation objects after exact member/ELF audit.
     # A later executable link may fail independently; it still fails the job.
-    if a.native_nlan_plain:
-        def nlan_plain_gate():
-            nlan=ROOT/"ports/xbox360/nlan";host_test=build/"nlan-host-test"
-            run(sys.executable,nlan/"oracle.py","--fixture",nlan/"fixture.hex","--out-dir",build)
-            run("g++","-std=c++17","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-pie","-no-pie","-g",
-                "-I",build,nlan/"test.cpp","-o",host_test)
-            run(host_test,env={**os.environ,"ASAN_OPTIONS":"detect_leaks=0"})
-            configure(nlan_plain=True)
-            build_gate("native-nlan-plain","galaxy_native_nlan_plain_test",
-                ["GALAXY_NLAN_NATIVE PASS actual Layout AnimTransformBasic pane translations=2 visibility=1 frames=8 clamp=1 duplicate_lookup=1 copies=2 disabled=1 unbound=1 invalid=2 source_destroyed=1 be_exact=1"])
-        attempt("native-nlan-plain",nlan_plain_gate)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         out.write("archive_verified=true\n")
 
@@ -1048,6 +1037,17 @@ def main():
                  "GALAXY_MATERIAL_BUNDLE entries=4 matched=4","GALAXY_NLYT_DRAW checked=4096 errors=0 coverage=90,90 raw=1 ppm=1 runtime_compiled=0 runtime_read=0"],
                 "ports/xbox360/material_bridge/nlyt_draw/test_nlyt_draw_gpu.ps1")
         attempt("native-nlyt-draw",nlyt_draw_gate)
+    if a.native_nlan_plain:
+        def nlan_plain_gate():
+            nlan=ROOT/"ports/xbox360/nlan";host_test=build/"nlan-host-test"
+            run(sys.executable,nlan/"oracle.py","--fixture",nlan/"fixture.hex","--out-dir",build)
+            run("g++","-std=c++17","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-pie","-no-pie","-g",
+                "-I",build,nlan/"test.cpp","-o",host_test)
+            run(host_test,env={**os.environ,"ASAN_OPTIONS":"detect_leaks=0"})
+            configure(nlan_plain=True)
+            build_gate("native-nlan-plain","galaxy_native_nlan_plain_test",
+                ["GALAXY_NLAN_NATIVE PASS actual Layout AnimTransformBasic pane translations=2 visibility=1 frames=8 clamp=1 duplicate_lookup=1 copies=2 disabled=1 unbound=1 invalid=2 source_destroyed=1 be_exact=1"])
+        attempt("native-nlan-plain",nlan_plain_gate)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         out.write("matrix="+json.dumps({"include":finished},separators=(",",":"))+"\n")
     return 1 if failed else 0
