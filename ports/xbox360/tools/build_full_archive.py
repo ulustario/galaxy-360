@@ -212,6 +212,7 @@ def main():
             nonlocal host_staged
             run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
             host_staged = True
+            run(sys.executable, ROOT/"scripts/test_native_save_read_x360.py", "--tree", source)
             # Explicitly drop GPU option: unrelated configure/link failure
             # cannot prevent the host gate from being attempted.
             configure(host=True)
