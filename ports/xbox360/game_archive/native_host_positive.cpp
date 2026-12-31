@@ -16,6 +16,9 @@
 #include <thread>
 #include <utility>
 #include <vector>
+#if defined(GALAXY_NATIVE_GAME_FONT_HOST_TEST)
+#include "galaxy_nfnt_fixture.hpp"
+#endif
 #ifdef __XSDK__
 #include <xsdk/log.h>
 #endif
@@ -58,6 +61,24 @@ bool make_pack(){
     // structurally valid folder archive with one invented marker.
     struct N{const char* name;const char* path;U64 pos,size;U32 parent,flags,first,children;};
     constexpr U64 archive_pos=data_pos+payload_size;
+#if defined(GALAXY_NATIVE_GAME_FONT_HOST_TEST)
+    constexpr U64 font_pos=archive_pos+32;
+    constexpr U64 font_size=sizeof(galaxy_nfnt_fixture);
+    static_assert(font_size==2208);
+    constexpr U64 archive_size=32+font_size;
+    const N nodes[]={
+        {"","",data_pos,payload_size+archive_size,0,1,1,2},
+        {"Dir","Dir",data_pos,payload_size,0,1,3,1},
+        {"NebulaData","NebulaData",archive_pos,archive_size,0,1,4,1},
+        {"probe.dat","Dir/probe.dat",data_pos,payload_size,1,0,0,0},
+        {"ErrorMessageArchive","NebulaData/ErrorMessageArchive",archive_pos,archive_size,2,3,5,2},
+        {"marker.bin","NebulaData/ErrorMessageArchive/marker.bin",archive_pos,32,4,0,0,0},
+        {"LayoutData","NebulaData/ErrorMessageArchive/LayoutData",font_pos,font_size,4,1,7,1},
+        {"EmbeddedFont","NebulaData/ErrorMessageArchive/LayoutData/EmbeddedFont",font_pos,font_size,6,1,8,1},
+        {"MessageFont26.brfnt","NebulaData/ErrorMessageArchive/LayoutData/EmbeddedFont/MessageFont26.brfnt",font_pos,font_size,7,0,0,0}
+    };
+#else
+    constexpr U64 archive_size=32;
     const N nodes[]={
         {"","",data_pos,payload_size+32,0,1,1,2},
         {"Dir","Dir",data_pos,payload_size,0,1,3,1},
@@ -66,12 +87,13 @@ bool make_pack(){
         {"ErrorMessageArchive","NebulaData/ErrorMessageArchive",archive_pos,32,2,3,5,1},
         {"marker.bin","NebulaData/ErrorMessageArchive/marker.bin",archive_pos,32,4,0,0,0}
     };
+#endif
     constexpr unsigned count=sizeof(nodes)/sizeof(nodes[0]);
     std::string names;std::array<U32,count> offsets{};
     std::array<std::pair<U64,U32>,count> keys{};
     for(unsigned i=0;i<count;++i){offsets[i]=U32(names.size());names+=nodes[i].name;names+='\0';keys[i]={hash(nodes[i].path),i};}
     std::sort(keys.begin(),keys.end());
-    const U64 ix=archive_pos+32;
+    const U64 ix=archive_pos+archive_size;
     std::vector<U8> bytes(ix+count*56+names.size());
     auto* h=bytes.data();std::memcpy(h,"NBSTORE\0",8);p32(h+8,18);p32(h+12,count);
     p64(h+16,ix);p64(h+24,ix+count*40);p64(h+32,ix+count*56);p64(h+40,names.size());
@@ -84,6 +106,9 @@ bool make_pack(){
     std::memcpy(idx+count*56,names.data(),names.size());
     for(unsigned i=0;i<payload_size;++i)bytes[data_pos+i]=payload(i);
     for(unsigned i=0;i<32;++i)bytes[archive_pos+i]=U8(i^0xa7);
+#if defined(GALAXY_NATIVE_GAME_FONT_HOST_TEST)
+    std::memcpy(bytes.data()+font_pos,galaxy_nfnt_fixture,font_size);
+#endif
 #else
     const std::string names=std::string("\0Dir\0",5)+"probe.dat"+'\0';
     const U64 ix=data_pos+payload_size;
@@ -310,6 +335,25 @@ extern "C" int GalaxyGameArchiveCheckpoint(int status,const void* instance,const
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_FONT_HOST_TEST)
+extern "C" int GalaxyGameFontCheckpoint(int status,const void* instance,const void* raw,const void* native,U32 size){
+    if(status||entry_checkpoint_seen||!instance||!raw||!native||raw==native||
+       !init_events_valid||init_event_count!=2||size!=sizeof(galaxy_nfnt_fixture)||
+       std::memcmp(raw,galaxy_nfnt_fixture,size))return fail("actual NFNT holder/font bytes",39);
+    entry_checkpoint_seen=true;
+    const auto now=galaxy360::arena::stats();
+    if(now.regions!=entry_before.regions+3||
+       now.reserved!=entry_before.reserved+3*galaxy360::arena::span_bytes||
+       now.committed!=entry_before.committed+2*1024*1024||
+       now.failures!=entry_before.failures)return fail("GameSystem font arena baseline",40);
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_NFNT_HOLDER bytes=2208 glyphs=2 pages=2 sheet=16x8 raw_unchanged=1 second_copy=1 truncated_rejected=1 committed_delta=2097152");
+#else
+    std::puts("GALAXY_GAME_NFNT_HOLDER bytes=2208 glyphs=2 pages=2 sheet=16x8 raw_unchanged=1 second_copy=1 truncated_rejected=1 committed_delta=2097152");
+#endif
+    return 0;
+}
+#endif
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean) __attribute__((noreturn));
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     const auto after=galaxy360::arena::stats();
@@ -320,7 +364,13 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
-#if defined(GALAXY_NATIVE_GAME_ARCHIVE_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_FONT_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_NFNT_HOLDER PASS: actual embedded font holder, bounded native NFNT and texture metadata, independent copies, reverse cleanup; no glyph rendering");
+#else
+    std::puts("GALAXY_NATIVE_GAME_NFNT_HOLDER_HOST PASS: actual embedded font holder, bounded native NFNT and texture metadata, independent copies, reverse cleanup; no glyph rendering");
+#endif
+#elif defined(GALAXY_NATIVE_GAME_ARCHIVE_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_ARCHIVE_HOLDER PASS: actual GameSystemObjHolder constructor, registry, archive and bytes, reverse cleanup; before font");
 #else

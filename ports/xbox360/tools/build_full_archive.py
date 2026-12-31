@@ -63,6 +63,7 @@ def main():
     parser.add_argument("--native-game-entry", action="store_true", help="Actual original game_main preasset arena checkpoint")
     parser.add_argument("--native-game-init", action="store_true", help="Actual GameSystem init prefix before mandatory archive")
     parser.add_argument("--native-game-archive", action="store_true", help="Actual mandatory archive mount and object holder before font")
+    parser.add_argument("--native-game-font", action="store_true", help="Actual embedded NFNT holder with invented font fixture")
     parser.add_argument("--material-pack", type=pathlib.Path, help="Try real Frame GPU gate with verified native pack")
     parser.add_argument("--compiler-launcher", default="", help="Optional verified local C/C++ cache launcher; empty means direct compiler")
     a = parser.parse_args()
@@ -74,6 +75,8 @@ def main():
         parser.error("--native-game-init requires --native-game-entry")
     if a.native_game_archive and not a.native_game_init:
         parser.error("--native-game-archive requires --native-game-init")
+    if a.native_game_font and not a.native_game_archive:
+        parser.error("--native-game-font requires --native-game-archive")
     if a.compiler_launcher:
         launcher=pathlib.Path(a.compiler_launcher)
         if not launcher.is_absolute() or not launcher.is_file() or not os.access(launcher,os.X_OK):
@@ -108,9 +111,24 @@ def main():
     run(sys.executable, ROOT/"scripts/stage_sound_command_x360.py", "--stage", source)
     run(sys.executable, ROOT/"scripts/stage_game_audio_gcc_x360.py", "--stage", source)
     run(sys.executable, ROOT/"scripts/stage_game_gcc_x360.py", "--tree", source)
+    # Real target source normalization; no resource download and no desktop tree touched.
+    run(sys.executable, ROOT/"scripts/stage_nfnt_x360.py", source)
+    if a.native_game_font:
+        build.mkdir(exist_ok=True)
+        fixture=build/"synthetic-nfnt"/"MessageFont26.brfnt"
+        run(sys.executable, ROOT/"ports/xbox360/nfnt/generate_nfnt_fixture.py","--out",fixture)
+        raw=fixture.read_bytes()
+        if len(raw)!=2208 or raw[:4]!=b"NFNT":
+            raise ValueError("Unexpected synthetic NFNT fixture shape")
+        header="#pragma once\ninline constexpr unsigned char galaxy_nfnt_fixture[]={\n"+",".join(str(x) for x in raw)+"};\n"
+        (build/"galaxy_nfnt_fixture.hpp").write_text(header)
+        host_test=build/"nfnt-host-test"
+        run("g++","-std=c++17","-fsanitize=address,undefined","-fno-pie","-no-pie","-g",
+            ROOT/"ports/xbox360/nfnt/test_nfnt.cpp","-o",host_test)
+        run(host_test,fixture,env={**os.environ,"ASAN_OPTIONS":"detect_leaks=0"})
     if a.native_game_entry:
         run(sys.executable, ROOT/"scripts/stage_game_entry_probe_x360.py", "--tree", source)
-    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False):
+    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False):
         run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
         f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", f"-DV4X_ROOT={a.v4x.resolve()}",
         f"-DCMAKE_TOOLCHAIN_FILE={a.xsdk.resolve()/'cmake/xsdk.cmake'}",
@@ -125,6 +143,7 @@ def main():
         f"-DGALAXY_NATIVE_GAME_ENTRY_GATE={'ON' if game_entry else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_INIT_GATE={'ON' if game_init else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_ARCHIVE_GATE={'ON' if game_archive else 'OFF'}",
+        f"-DGALAXY_NATIVE_GAME_FONT_GATE={'ON' if game_font else 'OFF'}",
         f"-DGALAXY_MATERIAL_PACK={pack}")
     configure()
     run("cmake", "--build", build, "--target", "galaxy_raw_game", "--parallel", "4", "--", "-k", "0")
@@ -185,7 +204,7 @@ def main():
                 raise ValueError(f"{target}: missing XEX2")
         # Simboli e istruzioni reali dei due ingressi per confrontare il
         # controllo debole al link PPC; non copiare il binario ELF intero.
-        if gate in ("native-game-entry","native-game-init-prefix","native-game-archive-holder"):
+        if gate in ("native-game-entry","native-game-init-prefix","native-game-archive-holder","native-game-nfnt-holder"):
             elf=pathlib.Path((build/(target+".elf-path.txt")).read_text().strip())
             if not elf.is_file() or elf.open("rb").read(4)!=b"\x7fELF":
                 raise ValueError(f"{target}: missing linked ELF for entry diagnostics")
@@ -199,7 +218,7 @@ def main():
                 raise ValueError(f"{target}: missing .text for weak hook audit")
             text_size,text_base=(int(v,16) for v in text_section.groups())
             disassembly=[]
-            for symbol in ("nebula_game_run","nebula_game_main","_ZN10GameSystem4initEv","GalaxyGameInitCheckpoint","GalaxyGameArchiveCheckpoint"):
+            for symbol in ("nebula_game_run","nebula_game_main","_ZN10GameSystem4initEv","GalaxyGameInitCheckpoint","GalaxyGameArchiveCheckpoint","GalaxyGameFontCheckpoint"):
                 body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf)
                 disassembly.append(body)
                 if symbol in ("nebula_game_main","_ZN10GameSystem4initEv"):
@@ -310,6 +329,17 @@ def main():
                 ["GALAXY_GAME_ARCHIVE_HOLDER register=1 rename=1 archive=1 marker_bytes=32 regions=3 committed_delta=2097152",
                  "GALAXY_NATIVE_GAME_ARCHIVE_HOLDER PASS"])
         attempt("native-game-archive-holder",game_archive_gate)
+    if a.native_game_font:
+        def game_font_gate():
+            if not host_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
+            if not positive_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_positive_probe_x360.py", "--tree", source)
+            configure(host=True,positive=True,game_entry=True,game_init=True,game_archive=True,game_font=True)
+            build_gate("native-game-nfnt-holder","galaxy_native_game_nfnt_holder_test",
+                ["GALAXY_GAME_NFNT_HOLDER bytes=2208 glyphs=2 pages=2 sheet=16x8 raw_unchanged=1 second_copy=1 truncated_rejected=1 committed_delta=2097152",
+                 "GALAXY_NATIVE_GAME_NFNT_HOLDER PASS"])
+        attempt("native-game-nfnt-holder",game_font_gate)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         out.write("matrix="+json.dumps({"include":finished},separators=(",",":"))+"\n")
     return 1 if failed else 0

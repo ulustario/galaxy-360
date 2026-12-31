@@ -16,6 +16,7 @@ extern "C" void GalaxyGameEntryComplete(int) __attribute__((weak,noreturn));
 extern "C" void GalaxyDestroyBootProbeArenas();
 extern "C" int GalaxyGameInitCheckpoint(int,const void*,const void*,const void*,const void*) __attribute__((weak));
 extern "C" int GalaxyGameArchiveCheckpoint(int,const void*,const void*,const void*,const void*,const void*,const void*) __attribute__((weak));
+extern "C" int GalaxyGameFontCheckpoint(int,const void*,const void*,const void*,u32) __attribute__((weak));
 static int sGameInitProbeStatus=-1;
 // Solo diagnostica terminale: nessun cambiamento a chiamate/condizioni originali.
 static __attribute__((noinline)) void galaxyEntryTrace(const char* phase) {
@@ -46,17 +47,19 @@ extern "C" void nebula_game_main(void) {''')
     decltype(&GalaxyGameEntryCheckpoint) volatile entrySlot=&GalaxyGameEntryCheckpoint;
     decltype(&GalaxyGameInitCheckpoint) volatile initSlot=&GalaxyGameInitCheckpoint;
     decltype(&GalaxyGameArchiveCheckpoint) volatile archiveSlot=&GalaxyGameArchiveCheckpoint;
+    decltype(&GalaxyGameFontCheckpoint) volatile fontSlot=&GalaxyGameFontCheckpoint;
     decltype(&GalaxyGameEntryComplete) volatile completeSlot=&GalaxyGameEntryComplete;
     const auto probeEntry=entrySlot;
     const auto probeInit=initSlot;
     const auto probeArchive=archiveSlot;
+    const auto probeFont=fontSlot;
     const auto probeComplete=completeSlot;
-    if(probeComplete)nebula_log("GALAXY_ENTRY_TRACE hooks entry=%p init=%p archive=%p\\n",
+    if(probeComplete)nebula_log("GALAXY_ENTRY_TRACE hooks entry=%p init=%p archive=%p font=%p\\n",
         reinterpret_cast<void*>(probeEntry),reinterpret_cast<void*>(probeInit),
-        reinterpret_cast<void*>(probeArchive));
+        reinterpret_cast<void*>(probeArchive),reinterpret_cast<void*>(probeFont));
     // Solo il gate dedicato fornisce entrambe le callback. Nessun cambio
     // al percorso originale negli altri XEX; macro assente in produzione.
-    if(probeEntry && probeComplete && !probeInit && !probeArchive){
+    if(probeEntry && probeComplete && !probeInit && !probeArchive && !probeFont){
         NebulaArena* root=NebulaArena::root();
         NebulaArena* permanent=Arenas::permanent();
         NebulaArena* game=Arenas::game();
@@ -100,7 +103,7 @@ extern "C" void nebula_game_main(void) {''')
 
     pGameSystem->drawFrame();''','''    GameSystem* pGameSystem = SingletonHolder< GameSystem >::get();
 #if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
-    if((probeInit || probeArchive) && probeComplete){
+    if((probeInit || probeArchive || probeFont) && probeComplete){
         // Solo processo di test terminale: distruggere il vero singleton
         // prima delle sue arene. Il puntatore statico non viene riusato.
         const auto address=reinterpret_cast<uintptr_t>(pGameSystem);
@@ -135,11 +138,13 @@ extern "C" void nebula_game_main(void) {''')
 #if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
     decltype(&GalaxyGameInitCheckpoint) volatile initSlot=&GalaxyGameInitCheckpoint;
     decltype(&GalaxyGameArchiveCheckpoint) volatile archiveSlot=&GalaxyGameArchiveCheckpoint;
+    decltype(&GalaxyGameFontCheckpoint) volatile fontSlot=&GalaxyGameFontCheckpoint;
     decltype(&GalaxyGameEntryComplete) volatile completeSlot=&GalaxyGameEntryComplete;
     const auto probeInit=initSlot;
     const auto probeArchive=archiveSlot;
+    const auto probeFont=fontSlot;
     const auto probeComplete=completeSlot;
-    if(probeInit && probeComplete && !probeArchive){
+    if(probeInit && probeComplete && !probeArchive && !probeFont){
         // Entrambe le chiamate originali sopra sono gia' avvenute.
         // Il primo archive obbligatorio viene montato dal costruttore
         // successivo; non simulare l'asset o inizializzare a meta'.
@@ -165,11 +170,13 @@ extern "C" void nebula_game_main(void) {''')
 #include "Game/Util/FileUtil.hpp"
 #include "Game/System/Language.hpp"
 #include <nebula_module.h>
+#include <nebula_cooked_texture.h>
+#include "Game/Ui/ResFont.hpp"
 #endif''')
     text=one(text,'''    mObjHolder = new GameSystemObjHolder();
     mFontHolder = new GameSystemFontHolder();''','''    mObjHolder = new GameSystemObjHolder();
 #if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
-    if(probeArchive && probeComplete){
+    if((probeArchive || probeFont) && probeComplete){
         // Il costruttore reale ha gia' creato il registro e montato
         // l'archivio obbligatorio tramite il vero AssetStore.
         auto* root=NebulaArena::root();
@@ -184,7 +191,7 @@ extern "C" void nebula_game_main(void) {''')
             NebulaArena::findFromRoot(mObjHolder)==permanent&&NebulaArena::findFromRoot(archive)==permanent&&
             NebulaArena::findFromRoot(const_cast<u8*>(payload))==permanent&&
             MR::getArchiveArena("ErrorMessageArchive")==permanent&&
-            archive->getResSize(payload)==32&&archive->countFile("/")==1&&
+            archive->getResSize(payload)==32&&archive->countFile("/")==unsigned(probeFont?2:1)&&
             !strcmp(MR::getCurrentLanguagePrefix(),"UsEnglish")&&
             reg->mHolder==list&&!list->find("synthetic:object")&&
             !mObjHolder->mAudioSystem&&!mObjHolder->mMessageHolder&&!mFontHolder&&!mSpine;
@@ -198,22 +205,99 @@ extern "C" void nebula_game_main(void) {''')
                 valid=!list->find("synthetic:object")&&list->find("synthetic:renamed")==marker;
             }
         }
-        sGameInitProbeStatus=probeArchive(valid?0:1,this,root,permanent,mObjHolder,archive,payload);
-        // Il terminale di test rilascia gli oggetti effettivamente creati,
-        // i buffer interni del holder rimasti appartengono alla sua arena.
+        // Il nome diagnostico non resta nel registro in nessuna variante.
         if(list)list->clearArray();
         delete marker;
-        if(reg)reg->setCurrentHolder(nullptr);
-        delete list;mObjHolder->mObjHolder=nullptr;
-        delete reg;
-        delete mObjHolder;mObjHolder=nullptr;
-        GameAssets::unloadArena(permanent);
-        if(GameAssets::findArchive("ErrorMessageArchive",nullptr))sGameInitProbeStatus=6;
-        // Gli statici singleton non vengono riusati dopo il terminale.
-        return;
+        if(!probeFont||!valid){
+            sGameInitProbeStatus=probeFont?7:probeArchive(valid?0:1,this,root,permanent,mObjHolder,archive,payload);
+            if(reg)reg->setCurrentHolder(nullptr);
+            delete list;mObjHolder->mObjHolder=nullptr;
+            delete reg;
+            delete mObjHolder;mObjHolder=nullptr;
+            GameAssets::unloadArena(permanent);
+            if(GameAssets::findArchive("ErrorMessageArchive",nullptr))sGameInitProbeStatus=6;
+            // Gli statici singleton non vengono riusati dopo il terminale.
+            return;
+        }
+        // Il gate font prosegue attraverso le chiamate originali sottostanti.
+        GALAXY_ENTRY_TRACE("archive holder validated/font begin");
     }
 #endif
     mFontHolder = new GameSystemFontHolder();''')
+    text=one(text,'''    mFontHolder->createFontFromEmbeddedData();
+    initNerve(GET_NERVE(GameSystem, GameSystemInitializeAudio));''','''    mFontHolder->createFontFromEmbeddedData();
+#if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
+    if(probeFont && probeComplete){
+        auto* permanent=Arenas::permanent();
+        auto* font=mFontHolder->mEmbeddedMessageFont;
+        auto* folder=mFontHolder->mEmbeddedFontFolder;
+        const void* raw=folder?folder->getResource("MessageFont26.brfnt"):nullptr;
+        const u32 size=raw?folder->getResSize(raw):0;
+        const auto* file=font?font->GetFile():nullptr;
+        bool valid=font&&folder&&raw&&size==2208&&file&&file!=raw&&file->fileSize==size&&
+            file->version==1&&file->glyphNum==2&&file->sheetNum==1&&file->sheetSize==576&&
+            mFontHolder->getMessageFont()==font&&NebulaArena::findFromRoot(mFontHolder)==permanent&&
+            NebulaArena::findFromRoot(font)==permanent&&NebulaArena::findFromRoot(folder)==permanent&&
+            NebulaArena::findFromRoot(const_cast<Ui::FontFile*>(file))==permanent&&
+            !(reinterpret_cast<uintptr_t>(file)&31)&&font->GetTables().pageBlockNum==2&&
+            font->GetHeight()==6&&font->GetWidth()==6&&font->GetAscent()==5&&
+            font->GetLineFeed()==7&&font->GetCellWidth()==6&&font->GetCellHeight()==6&&
+            font->GetEncoding()==Ui::FONT_ENCODING_UTF16&&font->GetFieldRange()==0&&
+            font->HasGlyph('?')&&font->HasGlyph('A')&&font->HasGlyph(0x03a9)&&!font->HasGlyph(0x2603)&&
+            font->FindGlyphIndex('A')==1&&font->FindGlyphIndex(0x03a9)==1&&font->FindGlyphIndex('?')==0&&
+            font->GetCharWidth('A')==5&&font->GetCharWidth('?')==6&&font->GetCharWidth(0x2603)==6&&
+            font->GetCharWidths('?').left==-1&&font->GetCharWidths('A').left==1;
+        Ui::Glyph glyph{},omega{};
+        if(valid){
+            font->GetGlyph(&glyph,'A');font->GetGlyph(&omega,0x03a9);
+            const auto* tex=nebula_texture_record(glyph.pTexture);
+            const auto* bytes=static_cast<const u8*>(raw);
+            valid=tex&&glyph.pTexture==omega.pTexture&&glyph.cellX==8&&glyph.cellY==1&&
+                omega.cellX==8&&omega.cellY==1&&glyph.texWidth==16&&glyph.texHeight==8&&
+                tex->version==3&&tex->size==576&&tex->width==16&&tex->height==8&&tex->levels==1&&
+                tex->layout==0&&tex->image_id==0x1020304050607080ull&&tex->name_hash==0x8877665544332211ull&&
+                !memcmp(static_cast<const u8*>(glyph.pTexture)+64,bytes+file->sheets+64,512);
+        }
+        auto* second=new (permanent,32) Ui::ResFont();
+        if(valid){
+            valid=second&&!second->SetResourceSized(raw,size-1)&&!second->GetFile()&&
+                second->SetResourceSized(raw,size)&&second->GetFile()!=file&&second->GetFile()!=raw&&
+                NebulaArena::findFromRoot(const_cast<Ui::FontFile*>(second->GetFile()))==permanent&&
+                font->SetAlternateChar('A')&&font->GetFile()->alterGlyph==1&&
+                second->GetFile()->alterGlyph==0&&font->SetAlternateChar('?')&&font->GetFile()->alterGlyph==0;
+        }
+        sGameInitProbeStatus=probeFont(valid?0:1,this,raw,file,size);
+        // Il buffer della seconda copia e quello del font originale devono
+        // tornare alle classi dell'arena; i puntatori pubblici vengono azzerati.
+        auto releaseFont=[&](Ui::ResFont* f){
+            if(!f)return;
+            const auto at=reinterpret_cast<uintptr_t>(f->GetFile());
+            f->RemoveResource();
+            if(f->GetFile()||f->GetTables().pSheets||f->GetTables().pGlyphs||
+               f->GetTables().pPages||f->GetTables().pPageBlocks)sGameInitProbeStatus=8;
+            if(at){
+                void* reused=permanent->alloc(size,32);
+                if(reinterpret_cast<uintptr_t>(reused)!=at)sGameInitProbeStatus=9;
+                permanent->free(reused);
+            }
+            delete f;
+        };
+        releaseFont(second);
+        releaseFont(font);
+        mFontHolder->mEmbeddedMessageFont=nullptr;
+        delete folder;mFontHolder->mEmbeddedFontFolder=nullptr;
+        delete mFontHolder;mFontHolder=nullptr;
+        auto* reg=SingletonHolder<NameObjRegister>::get();
+        auto* list=mObjHolder->mObjHolder;
+        if(reg)reg->setCurrentHolder(nullptr);
+        delete list;mObjHolder->mObjHolder=nullptr;
+        delete reg;delete mObjHolder;mObjHolder=nullptr;
+        GameAssets::unloadArena(permanent);
+        if(GameAssets::findArchive("ErrorMessageArchive",nullptr))sGameInitProbeStatus=6;
+        return;
+    }
+#endif
+    initNerve(GET_NERVE(GameSystem, GameSystemInitializeAudio));''')
     return text
 
 def stage_arenas(text):
