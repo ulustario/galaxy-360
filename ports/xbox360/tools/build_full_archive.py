@@ -71,6 +71,7 @@ def main():
     parser.add_argument("--native-layout-plain", action="store_true", help="Actual sized NLYT plain-pane/group layout with independent endian oracle")
     parser.add_argument("--native-tpl-plain", action="store_true", help="Actual TexMap and RenderTexture on bounded cooked TPL records")
     parser.add_argument("--native-game-sound-table", action="store_true", help="Actual pre-clock original SoundArchive table-only NSND")
+    parser.add_argument("--boot-frame-xenia-viz-diagnostic", action="store_true", help="Pinned Xenia CPU visibility register unsupported; exact poisoned replay still required")
     parser.add_argument("--native-boot-frame-gpu",action="store_true",help="Actual started BootScene frame and native Vulkan visibility/readback")
     parser.add_argument("--native-game-boot-start",action="store_true",help="original Boot start and waiting tick")
     parser.add_argument("--native-game-system-fonts",action="store_true",help="original first Archive font instruction")
@@ -119,6 +120,8 @@ def main():
         parser.error("--native-game-error-watcher requires --native-game-controls and --native-layout-plain")
     if a.native_game_sound_table and not a.native_game_error_watcher:
         parser.error("--native-game-sound-table requires --native-game-error-watcher")
+    if a.boot_frame_xenia_viz_diagnostic and not a.native_boot_frame_gpu:
+        parser.error("--boot-frame-xenia-viz-diagnostic requires --native-boot-frame-gpu")
     if a.native_boot_frame_gpu and (not a.native_game_boot_start or not a.material_pack):
         parser.error("--native-boot-frame-gpu requires --native-game-boot-start and --material-pack")
     if a.native_game_boot_start and not a.native_game_boot_scene:
@@ -284,6 +287,7 @@ def main():
         f"-DGALAXY_NATIVE_GAME_AUDIO_META_GATE={'ON' if game_audio_meta else 'OFF'}",
         f"-DGALAXY_GAME_AUDIO_INIT_ARCHIVE_TEST={'ON' if a.native_game_audio_init else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_BOOT_START_GATE={'ON' if game_boot_start else 'OFF'}",
+        f"-DGALAXY_BOOT_FRAME_XENIA_VIZ_DIAGNOSTIC={'ON' if boot_frame_gpu and a.boot_frame_xenia_viz_diagnostic else 'OFF'}",
         f"-DGALAXY_BOOT_FRAME_GPU_GATE={'ON' if boot_frame_gpu else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_SYSTEM_FONTS_GATE={'ON' if game_system_fonts else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_SYSTEM_PARTICLE_GATE={'ON' if game_system_particle else 'OFF'}",
@@ -1215,6 +1219,7 @@ def main():
             if not positive_staged:
                 run(sys.executable, ROOT/"scripts/stage_host_positive_probe_x360.py", "--tree", source)
             run(sys.executable, ROOT/"scripts/stage_host_audio_clock_probe_x360.py","--tree",source)
+            run(sys.executable,ROOT/"ports/xbox360/material_bridge/boot_frame/pixel_oracle.py","--selftest")
             configure(host=True,positive=True,game_entry=True,game_init=True,game_archive=True,game_font=True,game_sequence=True,game_scene=True,game_message=True,game_controls=True,game_error=True,game_sound=True,game_audio_init=True,game_audio_nerve=True,game_boot_scene=True,game_boot_start=True,boot_frame_gpu=True,pack=str(a.material_pack.resolve()))
             build_gate("native-boot-frame-gpu","galaxy_native_boot_frame_gpu_test",
                 ["GALAXY_GAME_NFNT_HOLDER bytes=2208 glyphs=2 pages=2 sheet=16x8 raw_unchanged=1 second_copy=1 truncated_rejected=1 committed_delta=2097152",
@@ -1234,7 +1239,9 @@ def main():
                  "GALAXY_GAME_BOOT_START progress=Boot controller=Normal wait_tick=1 archive_requested=1 archive_loaded=0 title=0",
                  "GALAXY_NATIVE_GAME_BOOT_START PASS",
                  "GALAXY_MATERIAL_BUNDLE entries=4 matched=4",
-                 "GALAXY_BOOT_FRAME checked=4096 errors=0 occlusion=1 alpha=165 raw=1 ppm=1 runtime_compiled=0 runtime_read=0",
+                 ("GALAXY_BOOT_FRAME checked=4096 errors=0 occlusion=0 alpha=165 raw=1 ppm=1 runtime_compiled=0 runtime_read=0" if a.boot_frame_xenia_viz_diagnostic else
+                  "GALAXY_BOOT_FRAME checked=4096 errors=0 occlusion=1 alpha=165 raw=1 ppm=1 runtime_compiled=0 runtime_read=0"),
+                 *(["GALAXY_BOOT_FRAME_XENIA_VIZ_UNSUPPORTED pin=1abdb0b observed=0 coverage=draw_replay"] if a.boot_frame_xenia_viz_diagnostic else []),
                  "GALAXY_BOOT_FRAME_DRAW_REPLAY checked=4096 errors=0 raw=1 ppm=1",
                  "GALAXY_BOOT_FRAME_GPU PASS original BootScene frame clear-draw-depth-show vertices=6 negative=3 fence_before_release=1"],
                 "ports/xbox360/material_bridge/boot_frame/test_boot_frame_gpu.ps1")

@@ -33,6 +33,16 @@ $baseName = if ($BootFrame) { 'galaxy_boot_frame' } elseif ($NlytDraw) { 'galaxy
 $marker = if ($BootFrame) { 'GALAXY_BOOT_FRAME_GPU PASS original BootScene frame clear-draw-depth-show vertices=6 negative=3 fence_before_release=1' } elseif ($NlytDraw) { 'GALAXY_NLYT_DRAW_GPU PASS actual Layout Picture Material Frame two forms, 12 vertices, source texture, GPU fence before release' } elseif ($CapturePicture) { 'GALAXY_CAPTURE_PICTURE_GPU PASS original MR::drawScreenPicture target=1 draw=1 vertices=6 rows=5 capture=1 show=1 freed=1' } elseif ($FramePass) { 'GALAXY_GAME_FRAME_GPU PASS defaults=1 clear=3 copy=2 show=1 targets=2 freed=2' } elseif ($Glyph) { 'GALAXY_NFNT_GPU PASS' } elseif ($RealFrame) { 'GALAXY_REAL_FRAME_GPU PASS' } else { 'GALAXY_MATERIAL_RENDER PASS' }
 $bundleMarker = if ($Glyph -or $CapturePicture) { 'GALAXY_MATERIAL_BUNDLE entries=2 matched=2' } else { 'GALAXY_MATERIAL_BUNDLE entries=4 matched=4' }
 $pixelMarker = if ($BootFrame) { 'GALAXY_BOOT_FRAME checked=4096 errors=0 occlusion=1 alpha=165 raw=1 ppm=1 runtime_compiled=0 runtime_read=0' } elseif ($NlytDraw) { 'GALAXY_NLYT_DRAW checked=4096 errors=0 coverage=90,90 raw=1 ppm=1 runtime_compiled=0 runtime_read=0' } elseif ($CapturePicture) { 'GALAXY_CAPTURE_PICTURE checked=8192 errors=0 raw=1 ppm=1 runtime_compiled=0 runtime_read=0' } elseif ($FramePass) { 'GALAXY_GAME_FRAME checked=12288 errors=0 raw=1 ppm=1 runtime_compiled=0 runtime_read=0' } elseif ($Glyph) { 'GALAXY_NFNT_GPU checked=4096 errors=0 ppm=1 runtime_compiled=0 runtime_read=0' } else { 'runtime_compiled=0 runtime_read=0' }
+# Il solo gate Boot con profilo Xenia viene richiesto dal manifest CI.
+# L'archivio emulator ha già SHA256 esatto; nessuna opzione degli altri gate cambia.
+$required = if ($BootFrame) { @($env:GATE_MARKERS | ConvertFrom-Json) } else { @() }
+if ($BootFrame -and (!$required.Count -or @($required | Where-Object { !$_.Length }).Count)) { throw 'Required original BootStart markers missing' }
+$vizUnsupported = 'GALAXY_BOOT_FRAME_XENIA_VIZ_UNSUPPORTED pin=1abdb0b observed=0 coverage=draw_replay'
+$xeniaViz = $BootFrame -and ($required -contains $vizUnsupported)
+if ($xeniaViz) {
+    $pixelMarker = $pixelMarker.Replace('occlusion=1','occlusion=0')
+    if ($required -notcontains $pixelMarker -or ($required -join ' ') -match 'occlusion=1') { throw 'Conflicting BootFrame visibility profile' }
+}
 $guest = Join-Path $game "$baseName.xex"
 Copy-Item $Xex $guest
 New-Item -ItemType File -Path (Join-Path $game 'dbgprint.txt') | Out-Null
@@ -53,8 +63,6 @@ try {
     $process = Start-Process -FilePath $exe.FullName -ArgumentList $flags -WorkingDirectory $exe.DirectoryName -PassThru
     $timeout = if ($BootFrame -and $env:GATE_TIMEOUT) { [int]$env:GATE_TIMEOUT } else { 120 }
     if ($timeout -lt 1 -or $timeout -gt 480) { throw 'Invalid guest timeout' }
-    $required = if ($BootFrame) { @($env:GATE_MARKERS | ConvertFrom-Json) } else { @() }
-    if ($BootFrame -and (!$required.Count -or @($required | Where-Object { !$_.Length }).Count)) { throw 'Required original BootStart markers missing' }
     $until = [DateTime]::UtcNow.AddSeconds($timeout)
     $success = $false
     while ([DateTime]::UtcNow -lt $until) {
@@ -77,7 +85,9 @@ try {
         $drawRaw = Join-Path $game 'galaxy_boot_frame_draw.bgra'
         $drawPpm = Join-Path $game 'galaxy_boot_frame_draw.ppm'
         if (!(Test-Path $drawRaw) -or !(Test-Path $drawPpm)) { throw 'Independent poisoned draw replay missing' }
-        & python (Join-Path $PSScriptRoot '../boot_frame/pixel_oracle.py') --raw $raw --ppm $ppm --draw-raw $drawRaw --draw-ppm $drawPpm
+        $vizArgs = @()
+        if ($xeniaViz) { $vizArgs += '--xenia-viz-diagnostic' }
+        & python (Join-Path $PSScriptRoot '../boot_frame/pixel_oracle.py') --raw $raw --ppm $ppm --draw-raw $drawRaw --draw-ppm $drawPpm --guest-log $log @vizArgs
     } elseif ($NlytDraw) {
         $raw = Join-Path $game "$baseName.bgra"
         if (!(Test-Path $raw)) { throw 'Guest NLYT draw BGRA readback missing' }

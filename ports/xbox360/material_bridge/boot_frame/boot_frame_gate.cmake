@@ -34,6 +34,10 @@ function(galaxy_add_boot_frame_gpu_gate nebula v4x pack)
     if(GALAXY_X360_BOOT_DIAGNOSTIC_ARENA)
         target_compile_definitions("${target}" PRIVATE GALAXY_X360_BOOT_DIAGNOSTIC_ARENA=1)
     endif()
+    # Profilo CI Xenia esplicito, non abilitato di default per hardware reale.
+    if(GALAXY_BOOT_FRAME_XENIA_VIZ_DIAGNOSTIC)
+        target_compile_definitions("${target}" PRIVATE GALAXY_BOOT_FRAME_XENIA_VIZ_DIAGNOSTIC=1)
+    endif()
     # Il prelude del gioco riguarda soltanto il bridge del frame, non host_main.
     set_source_files_properties("${capture}" PROPERTIES COMPILE_DEFINITIONS "GALAXY_BOOT_FRAME_GPU=1;GALAXY_BOOT_FRAME_WRAP=1;VERSION=1;RMGJ01=0;RMGE01=1;RMGP01=2;RMGK01=3" COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-include;nebula_prelude.h")
     set_source_files_properties("${gpu}" PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")

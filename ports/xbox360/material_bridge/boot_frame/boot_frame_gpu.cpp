@@ -86,9 +86,18 @@ struct BootGpu : Context {
             if(file)ppm[n]=std::fclose(file)==0&&ppm[n];
         }
         vkUnmapMemory(d,readback.mem);const auto counts=v4x_shader_counts();
-        xsdk_log_write("GALAXY_BOOT_FRAME checked=4096 errors=%u occlusion=%u alpha=165 raw=%u ppm=%u runtime_compiled=%u runtime_read=%u",errors[0],unsigned(visibility!=0),unsigned(raw[0]),unsigned(ppm[0]),counts.compiled,counts.read);
+        xsdk_log_write("GALAXY_BOOT_FRAME checked=4096 errors=%u occlusion=%u alpha=165 raw=%u ppm=%u runtime_compiled=%u runtime_read=%u",errors[0],unsigned(visibility),unsigned(raw[0]),unsigned(ppm[0]),counts.compiled,counts.read);
         xsdk_log_write("GALAXY_BOOT_FRAME_DRAW_REPLAY checked=4096 errors=%u raw=%u ppm=%u",errors[1],unsigned(raw[1]),unsigned(ppm[1]));
-        return !errors[0]&&!errors[1]&&visibility&&raw[0]&&raw[1]&&ppm[0]&&ppm[1]&&!counts.compiled&&!counts.read;
+        // V4X legge SC_VIZ_QUERY_STATUS via REG_TO_MEM dopo il vero fence.
+        // Xenia 1abdb0b risolve la visibilità solo nella predicazione interna,
+        // non proietta il risultato nel registro letto dal guest.
+        bool visibility_ok = visibility==1;
+#if defined(GALAXY_BOOT_FRAME_XENIA_VIZ_DIAGNOSTIC)
+        visibility_ok = visibility==0;
+        if(visibility_ok)
+            xsdk_log_write("GALAXY_BOOT_FRAME_XENIA_VIZ_UNSUPPORTED pin=1abdb0b observed=0 coverage=draw_replay");
+#endif
+        return !errors[0]&&!errors[1]&&visibility_ok&&raw[0]&&raw[1]&&ppm[0]&&ppm[1]&&!counts.compiled&&!counts.read;
     }
 };
 }
