@@ -14,6 +14,7 @@
 #include <fstream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 #ifdef __XSDK__
 #include <xsdk/log.h>
@@ -169,7 +170,9 @@ extern "C" int GalaxyVerifyNativeHostServices(const NebulaHostServices* s){
     read[0]=0x81;
     if(save_op(s,NEBULA_SAVE_WRITE,save_name,read.data(),read.size())!=NEBULA_SAVE_DONE||
        save_op(s,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length)!=NEBULA_SAVE_DONE||
-       read[0]!=0x81||save_op(s,NEBULA_SAVE_WRITE,"../outside.bin",read.data(),read.size())!=NEBULA_SAVE_FAILED||
+       read[0]!=0x81||save_op(s,NEBULA_SAVE_READ,"probe-save.bin.1",read.data(),read.size(),&length)!=NEBULA_SAVE_DONE||
+       length!=payload_size||!all_payload(read.data())||
+       save_op(s,NEBULA_SAVE_WRITE,"../outside.bin",read.data(),read.size())!=NEBULA_SAVE_FAILED||
        save_op(s,NEBULA_SAVE_DELETE,save_name,nullptr,0)!=NEBULA_SAVE_DONE||
        save_op(s,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length)!=NEBULA_SAVE_NO_FILE)
         return fail("actual save replace/delete/path reject",22);
