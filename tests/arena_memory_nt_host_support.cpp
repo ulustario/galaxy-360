@@ -1,5 +1,6 @@
 // Audit host dell'ABI Nt* con mmap reale; non e' un test del kernel console.
 #include <xsdk/kernel.h>
+#include "../ports/xbox360/arena_memory_x360.hpp"
 #include <sys/mman.h>
 #include <cassert>
 #include <cstdint>
@@ -21,7 +22,7 @@ extern "C" NTSTATUS NtAllocateVirtualMemory(void** base,std::uint32_t* size,std:
         slots[reserves]={p,*size,4096};*base=p;++reserves;return 0;
     }
     if(type==(MEM_RESERVE|MEM_LARGE_PAGES)){
-        assert(!*base&&*size==128u*1024*1024&&large_reserves<5);
+        assert(!*base&&*size==galaxy360::arena::game_span_bytes&&large_reserves<7);
         constexpr std::uint32_t page=64*1024;
         auto* raw=static_cast<std::uint8_t*>(mmap(nullptr,std::size_t(*size)+page,PROT_NONE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0));
         if(raw==MAP_FAILED)return STATUS_NO_MEMORY;
@@ -59,6 +60,6 @@ extern "C" void GalaxyArenaNtFailCommit(){fail=true;}
 extern "C" void GalaxyArenaNtVerify(){assert(reserves==releases&&reserves==2&&commits==4&&decommits==2);std::printf("GALAXY_ARENA_NT_HOST PASS: reserve/release %u/%u commit runs %u decommit runs %u (raw kernel calls mocked, adjacent reservations)\n",reserves,releases,commits,decommits);}
 
 extern "C" void GalaxyArenaNtVerifyLarge(){
-    assert(large_reserves==5&&large_releases==5&&large_commits==6&&large_decommits==1);
-    std::puts("GALAXY_ARENA_LARGE_NT_HOST PASS: five MEM_LARGE_PAGES reserves, granularity enforced, real mmap mocked kernel");
+    assert(large_reserves==7&&large_releases==7&&large_commits==8&&large_decommits==1);
+    std::puts("GALAXY_ARENA_LARGE_NT_HOST PASS: seven MEM_LARGE_PAGES reserves, granularity enforced, real mmap mocked kernel");
 }

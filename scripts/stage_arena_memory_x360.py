@@ -18,7 +18,12 @@ def stage(tree, repo, arena_only=False, host_no_cmake=False):
     if 'GALAXY360_ARENA_SPAN' not in s:
         s=one(s,'    const u64 cSpan = 1ull << 32;', '''#if defined(NEBULA_XBOX360)
     // GALAXY360_ARENA_SPAN: riserva virtuale PPC32, congruente con arena_memory_x360.hpp.
+#if defined(GALAXY_X360_BOOT_DIAGNOSTIC_ARENA)
+    // Profilo esplicito solo per il collaudo Boot con sette span.
+    const u64 cSpan = 64ull * 1024 * 1024;
+#else
     const u64 cSpan = 128ull * 1024 * 1024;
+#endif
 #else
     const u64 cSpan = 1ull << 32;
 #endif''')
@@ -57,6 +62,15 @@ def stage(tree, repo, arena_only=False, host_no_cmake=False):
 #else
         if (pData >= static_cast< void* >(pArena->mStart) && pData < static_cast< void* >(pArena->mEnd)) {
 #endif''')
+    else:
+        # Migrazione del precedente stage gia' applicato; non serve un checkout nuovo.
+        if 'GALAXY_X360_BOOT_DIAGNOSTIC_ARENA' not in s:
+            s=one(s,'    const u64 cSpan = 128ull * 1024 * 1024;','''#if defined(GALAXY_X360_BOOT_DIAGNOSTIC_ARENA)
+    // Profilo esplicito solo per il collaudo Boot con sette span.
+    const u64 cSpan = 64ull * 1024 * 1024;
+#else
+    const u64 cSpan = 128ull * 1024 * 1024;
+#endif''')
     if not arena_only:
         host=tree/'native/host/host_main.cpp';h=host.read_text()
         if 'GALAXY360_NATIVE_ARENA_HOST' not in h:
@@ -65,11 +79,14 @@ def stage(tree, repo, arena_only=False, host_no_cmake=False):
 #include "arena_memory_x360.hpp" // GALAXY360_NATIVE_ARENA_HOST
 #endif''')
             for signature, body in [
-                    ('void* svc_memory_reserve(void*, uint64_t size) {','    return size==galaxy360::arena::span_bytes ? galaxy360::arena::reserve_game_span() : galaxy360::arena::reserve(size);'),
+                    ('void* svc_memory_reserve(void*, uint64_t size) {','    return size==galaxy360::arena::game_span_bytes ? galaxy360::arena::reserve_game_span() : galaxy360::arena::reserve(size);'),
                     ('int svc_memory_commit(void*, void* start, uint64_t size) {','    return galaxy360::arena::commit(start,size) ? 1 : 0;'),
                     ('void svc_memory_decommit(void*, void* start, uint64_t size) {','    if (!galaxy360::arena::decommit(start,size)) std::fprintf(stderr,"arena PPC32: decommit fallita\\n");'),
                     ('void svc_memory_release(void*, void* start, uint64_t size) {','    if (!galaxy360::arena::release(start,size)) std::fprintf(stderr,"arena PPC32: release fallita\\n");')]:
                 h=one(h,signature+'\n#if defined(_WIN32)',signature+'\n#if defined(NEBULA_XBOX360)\n'+body+'\n#elif defined(_WIN32)')
+        else:
+            old='size==galaxy360::arena::span_bytes ? galaxy360::arena::reserve_game_span()'
+            if old in h:h=one(h,old,'size==galaxy360::arena::game_span_bytes ? galaxy360::arena::reserve_game_span()')
         if not host_no_cmake:
             cmake=tree/'platform/xbox360/CMakeLists.txt';c=cmake.read_text()
             if '${x360}/arena_memory_x360.cpp' not in c:

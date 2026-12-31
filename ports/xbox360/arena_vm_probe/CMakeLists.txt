@@ -5,6 +5,7 @@ set(GALAXY_XSDK_HEADERS "" CACHE PATH "Host audit include directory containing x
 add_executable(galaxy_arena_vm_test ../arena_memory_x360.cpp ../../../tests/arena_memory_x360_test.cpp)
 target_compile_features(galaxy_arena_vm_test PRIVATE cxx_std_17)
 target_compile_options(galaxy_arena_vm_test PRIVATE -UNDEBUG)
+target_compile_definitions(galaxy_arena_vm_test PRIVATE GALAXY_X360_BOOT_DIAGNOSTIC_ARENA=1)
 if(COMMAND xsdk_add_xex)
   if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(FATAL_ERROR "xsdk test needs PPC32 ABI")

@@ -34,7 +34,7 @@ if __name__=='__main__':
         (st/'Game/System/GameAssets.hpp').write_text('#pragma once\nclass NebulaArena; namespace GameAssets { void unloadArena(const NebulaArena*); }\n')
         (st/'panic.hpp').write_text('#include <cstdlib>\n#define NEBULA_PANIC(...) std::abort()\n')
         exe=t/'native-class-test'
-        cmd=['g++','-std=c++17','-DNEBULA_XBOX360=1','-pthread','-fsanitize=address,undefined','-include',str(st/'panic.hpp'),
+        cmd=['g++','-std=c++17','-DNEBULA_XBOX360=1','-DGALAXY_X360_BOOT_DIAGNOSTIC_ARENA=1','-pthread','-fsanitize=address,undefined','-include',str(st/'panic.hpp'),
              '-I'+str(st),'-I'+str(t/'native/petari/include'),'-I'+str(t/'native/include'),str(arena),
              str(root/'ports/xbox360/arena_memory_x360.cpp'),str(root/'tests/arena_nebula_host_test.cpp'),'-o',str(exe)]
         subprocess.run(cmd,check=True);subprocess.run([str(exe)],check=True,env={**os.environ,'ASAN_OPTIONS':'detect_leaks=0'})

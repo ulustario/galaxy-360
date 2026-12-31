@@ -180,7 +180,7 @@
     "target": "galaxy_arena_vm_test",
     "script": "ports/xbox360/test_guest_cpu.ps1",
     "markers": [
-      "GALAXY_ARENA_LARGE_SPANS PASS regions=5 reserved_delta=671088640 committed_delta=5242880 granularity=65536",
+      "GALAXY_ARENA_LARGE_SPANS PASS regions=7 reserved_delta=469762048 committed_delta=7340032 granularity=65536",
       "GALAXY_ARENA_VM PASS"
     ],
     "timeout": 180

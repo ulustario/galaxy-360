@@ -3,10 +3,17 @@
 #include <cstdint>
 
 namespace galaxy360::arena {
-// Cinque arene principali osservate nel pin: root, permanent, game,
-// sceneFiles e scene. La riserva e' virtuale, il commit e' condiviso.
+// Arene principali + speaker + sound: sette simultanee nel BootScene.
+// La riserva e' virtuale, il commit e' condiviso; non sono equivalenti.
 // Budget iniziale provvisorio: 128 MiB commit (non misura hardware).
-constexpr std::uint64_t span_bytes=128ull*1024*1024;
+constexpr std::uint64_t span_bytes=128ull*1024*1024; // max riserva generica, invariato
+constexpr std::uint64_t boot_diagnostic_span_bytes=64ull*1024*1024;
+#if defined(GALAXY_X360_BOOT_DIAGNOSTIC_ARENA)
+constexpr std::uint64_t game_span_bytes=boot_diagnostic_span_bytes;
+#else
+// Profilo per il futuro runtime, non ancora collaudato con sette arene.
+constexpr std::uint64_t game_span_bytes=span_bytes;
+#endif
 constexpr std::uint64_t committed_limit=128ull*1024*1024;
 constexpr std::uint32_t page_bytes=4096;
 constexpr std::uint32_t game_page_bytes=64*1024;

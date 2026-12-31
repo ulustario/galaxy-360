@@ -82,7 +82,7 @@ void* reserve_locked(std::uint64_t bytes,std::uint32_t granularity){
 }
 }
 void* reserve(std::uint64_t bytes){return reserve_locked(bytes,page_bytes);}
-void* reserve_game_span(){return reserve_locked(span_bytes,game_page_bytes);}
+void* reserve_game_span(){return reserve_locked(game_span_bytes,game_page_bytes);}
 bool commit(void* start,std::uint64_t bytes){
     std::lock_guard<std::mutex> g(lock);unsigned first=0,count=0;auto* r=range(start,bytes,first,count);
     if(!r){failure();return false;}

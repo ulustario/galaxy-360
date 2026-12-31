@@ -40,3 +40,25 @@ Il pin usa modulo dinamico con proprio C++ runtime ([nebula_game_api.h](https://
 La causa strutturale e' il conflitto di fasce: [xsdk sbrk.c](https://github.com/xenosworks/xsdk/blob/6fc921789543ca47eb869419dfef9fac35912999/src/sbrk.c) riserva in una volta la memoria fisica titolo inizialmente libera, pur committandola soltanto a fronte di crescita. [Xenia xboxkrnl_memory.h](https://github.com/xenia-canary/xenia-canary/blob/canary_experimental/src/xenia/kernel/xboxkrnl/xboxkrnl_memory.h) e [xboxkrnl_memory.cc](https://github.com/xenia-canary/xenia-canary/blob/canary_experimental/src/xenia/kernel/xboxkrnl/xboxkrnl_memory.cc) distinguono la fascia titolo virtuale a 4 KiB (0x00010000..0x2FFF0000) da quella a 64 KiB (0x40000000..0x6FFF0000) e scelgono la seconda se il chiamante usa `MEM_LARGE_PAGES`. Questo flag e' definito nel kernel header xsdk al pin. Non ridurre arbitrariamente le arene o il CRT.
 
 La richiesta effettiva di 128 MiB del gioco segue ora un percorso esplicito `reserve_game_span()` con `MEM_RESERVE|MEM_LARGE_PAGES`; ogni regione conserva la propria granularita'. Il commit originale e' sempre in passi di 1 MiB e il limite condiviso resta 128 MiB. Le altre richieste conservano pagine da 4 KiB; niente fallback silenzioso, il kernel rifiuta l'esaurimento. La nuova prova mantiene cinque span contemporanei (640 MiB virtuali, 5 MiB committed), verifica granularita', non-sovrapposizione, zero, overlap, decommit/recommit, release e contatori. Host POSIX e mock NT con header pin PASS; prova PowerPC/Xenia e soprattutto hardware reale da eseguire. Il marker e' `GALAXY_ARENA_LARGE_SPANS PASS regions=5 reserved_delta=671088640 committed_delta=5242880 granularity=65536`. L'oracolo dell'ingresso reale rimane invariato. La fascia separata e' documentata dal sorgente dell'emulatore, non una misurazione di disponibilita' sul devkit.
+
+
+## Profilo diagnostico Boot a sette arene
+
+Il guest Boot della run 52982841613 ha eseguito entrambe le nerve prima
+di fermarsi in NebulaArena.cpp:127 durante la creazione delle due arene
+scena: richiesta virtuale 134217728 byte, pagine 65536, NT 0xc0000017,
+BaseHeap contiguous range exhausted. Cinque arene precedenti + sceneFiles
+e scene richiedono 896 MiB virtuali con il profilo 128MiB, oltre la fascia
+di circa 768 MiB dei large pages osservata in Xenia. Non è un errore nei
+dati della scena.
+
+Per il solo collaudo esplicito GALAXY_X360_BOOT_DIAGNOSTIC_ARENA, il
+gioco riserva 64MiB virtuali per arena. Il massimo generico 128MiB,
+budget commit aggregato 128MiB, granularita' 64KiB, contabilita' e
+rilascio esatto restano identici. Il codice non tenta fallback. Il profilo
+standard senza macro conserva 128MiB per arena; non è ancora una
+soluzione produttiva per scene grandi. Il budget futuro dovrà essere
+calibrato per ruolo e misure dei veri asset prima di scegliere limiti.
+La prossima prova esige sette riserve native contemporanee (448 MiB
+virtuali, 7 MiB committed), con le vecchie prove generiche di limite e
+overlap invariate.

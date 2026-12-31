@@ -11,7 +11,7 @@ namespace {
 using namespace galaxy360::arena;
 unsigned forgotten=0,unloaded=0,owned_destroyed=0;
 NebulaHostServices services{};
-void* reserve_cb(void*,std::uint64_t n){return n==span_bytes?reserve_game_span():reserve(n);}
+void* reserve_cb(void*,std::uint64_t n){return n==game_span_bytes?reserve_game_span():reserve(n);}
 int commit_cb(void*,void* p,std::uint64_t n){return commit(p,n)?1:0;}
 void release_cb(void*,void* p,std::uint64_t n){assert(release(p,n));}
 struct Owned: ArenaOwned{~Owned() override{++owned_destroyed;}};
@@ -25,8 +25,9 @@ int main(){
     const auto base=stats();
     auto* root=NebulaArena::create(nullptr);auto* permanent=NebulaArena::create(root);auto* game=NebulaArena::create(root);
     auto* files=NebulaArena::create(game);auto* scene=NebulaArena::create(game);
-    assert(root&&permanent&&game&&files&&scene&&stats().regions==base.regions+5);
-    assert(stats().reserved==base.reserved+5*span_bytes&&stats().committed==base.committed);
+    auto* speaker=NebulaArena::create(permanent);auto* sound=NebulaArena::create(permanent);
+    assert(root&&permanent&&game&&files&&scene&&speaker&&sound&&stats().regions==base.regions+7);
+    assert(stats().reserved==base.reserved+7*game_span_bytes&&stats().committed==base.committed);
     assert(NebulaArena::current()==root&&NebulaArena::findFromRoot(scene->getStartAddr())==scene);
     auto* p=static_cast<u8*>(scene->alloc(222,128));assert(p&&!(reinterpret_cast<uintptr_t>(p)&127));
     for(unsigned i=0;i<222;i++) assert(!p[i]);
@@ -37,8 +38,8 @@ int main(){
     assert(NebulaArena::current()==root);
     void* place=scene->alloc(sizeof(Owned),16);new(place) Owned();
     auto* b=static_cast<u8*>(files->alloc(2*1024*1024,16));assert(b[0]==0&&b[2*1024*1024-1]==0);b[0]=1;
-    NebulaArena::destroy(scene);assert(owned_destroyed==1&&forgotten==1&&unloaded==1&&stats().regions==base.regions+4);
-    NebulaArena::destroy(root);assert(!NebulaArena::root()&&!NebulaArena::current()&&forgotten==5&&unloaded==5);
+    NebulaArena::destroy(scene);assert(owned_destroyed==1&&forgotten==1&&unloaded==1&&stats().regions==base.regions+6);
+    NebulaArena::destroy(root);assert(!NebulaArena::root()&&!NebulaArena::current()&&forgotten==7&&unloaded==7);
     assert(stats().regions==base.regions&&stats().reserved==base.reserved&&stats().committed==base.committed);
-    std::puts("GALAXY_NEBULA_ARENA PASS: pinned arena classes, five arenas, alignment/reuse, ownership and recursive teardown");
+    std::puts("GALAXY_NEBULA_ARENA PASS: pinned arena classes, seven arenas, alignment/reuse, ownership and recursive teardown");
 }

@@ -229,7 +229,7 @@ def main():
             "--header",ROOT/"ports/xbox360/nlan/nlan_plain.hpp")
     def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False,glyph_pack="",game_sequence=False,game_scene=False,frame_pass=False,game_message=False,picture_pack="",game_controls=False,layout_plain=False,game_error=False,tpl_plain=False,tpl_holder=False,game_sound=False,nsnd_pure=False,nlyt_picture=False,game_audio_meta=False,audio_meta_pure=False,game_audio_init=False,nlyt_draw_pack="",game_audio_nerve=False,game_boot_scene=False,nlan_plain=False):
         run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
-        f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", f"-DV4X_ROOT={a.v4x.resolve()}",
+        f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", "-DGALAXY_X360_BOOT_DIAGNOSTIC_ARENA=ON", f"-DV4X_ROOT={a.v4x.resolve()}",
         f"-DCMAKE_TOOLCHAIN_FILE={a.xsdk.resolve()/'cmake/xsdk.cmake'}",
         f"-DCMAKE_C_COMPILER_LAUNCHER={a.compiler_launcher}",
         f"-DCMAKE_CXX_COMPILER_LAUNCHER={a.compiler_launcher}",
@@ -704,7 +704,7 @@ def main():
                 run(sys.executable, ROOT/"scripts/stage_host_positive_probe_x360.py", "--tree", source)
             configure(host=True,positive=True,game_entry=True)
             build_gate("native-game-entry","galaxy_native_host_game_entry_test",
-                ["GALAXY_GAME_ENTRY_ARENAS regions=3 reserved_delta=402653184 committed_delta=3145728 owner_valid=1",
+                ["GALAXY_GAME_ENTRY_ARENAS regions=3 reserved_delta=201326592 committed_delta=3145728 owner_valid=1",
                  "GALAXY_NATIVE_GAME_ENTRY PASS"])
         attempt("native-game-entry",game_entry_gate)
     if a.native_game_init:

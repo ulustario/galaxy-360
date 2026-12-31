@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 project(galaxy_game_archive LANGUAGES C CXX)
+option(GALAXY_X360_BOOT_DIAGNOSTIC_ARENA "64 MiB game virtual spans for seven-arena regression only" OFF)
 get_filename_component(repo "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 set(GALAXY_NEBULA_TREE "" CACHE PATH "Code-only checkout Nebula pin, con stage target applicati")
 set(GALAXY_GAME_GROUP "bootstrap" CACHE STRING "bootstrap, gruppo Game esatto, oppure all")
@@ -137,6 +138,11 @@ endif()
 if(GALAXY_GAME_AUDIO_INIT_ARCHIVE_TEST)
     set_property(SOURCE "${petari}/src/Game/System/GameSystem.cpp" "${petari}/src/Game/AudioLib/AudSystem.cpp"
         APPEND PROPERTY COMPILE_DEFINITIONS "GALAXY_NATIVE_GAME_AUDIO_INIT_TEST=1")
+endif()
+if(GALAXY_X360_BOOT_DIAGNOSTIC_ARENA)
+    # Solo la TU dell'arena cambia: tutto il resto dell'archivio conserva la cache.
+    set_property(SOURCE "${petari}/src/Game/System/NebulaArena.cpp"
+        APPEND PROPERTY COMPILE_DEFINITIONS "GALAXY_X360_BOOT_DIAGNOSTIC_ARENA=1")
 endif()
 add_library(galaxy_raw_game STATIC ${GALAXY_PINNED_GAME_SOURCES})
 target_include_directories(galaxy_raw_game BEFORE PRIVATE "${native}/math/include"

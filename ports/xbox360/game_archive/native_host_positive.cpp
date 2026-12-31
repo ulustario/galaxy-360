@@ -479,7 +479,7 @@ extern "C" int GalaxyGameEntryCheckpoint(int status,const void* root,const void*
     };
     const auto now=galaxy360::arena::stats();
     if(now.regions!=entry_before.regions+3||
-       now.reserved!=entry_before.reserved+3*galaxy360::arena::span_bytes||
+       now.reserved!=entry_before.reserved+3*galaxy360::arena::game_span_bytes||
        now.committed!=entry_before.committed+3*1024*1024||
        now.failures!=entry_before.failures||!bytes(r,64,0x31)||!bytes(p,96,0x52)||!bytes(g,128,0x73))
         return fail("actual game boot arena VM/content",31);
@@ -508,7 +508,7 @@ extern "C" int GalaxyGameInitCheckpoint(int status,const void* instance,const vo
     entry_checkpoint_seen=true;
     const auto now=galaxy360::arena::stats();
     if(now.regions!=entry_before.regions+3||
-       now.reserved!=entry_before.reserved+3*galaxy360::arena::span_bytes||
+       now.reserved!=entry_before.reserved+3*galaxy360::arena::game_span_bytes||
        now.committed!=entry_before.committed+1024*1024||
        now.failures!=entry_before.failures)return fail("GameSystem singleton arena baseline",35);
 #ifdef __XSDK__
@@ -529,7 +529,7 @@ extern "C" int GalaxyGameArchiveCheckpoint(int status,const void* instance,const
     const auto* data=static_cast<const U8*>(payload);
     for(unsigned i=0;i<32;++i)if(data[i]!=U8(i^0xa7))return fail("actual archive marker bytes",37);
     if(now.regions!=entry_before.regions+3||
-       now.reserved!=entry_before.reserved+3*galaxy360::arena::span_bytes||
+       now.reserved!=entry_before.reserved+3*galaxy360::arena::game_span_bytes||
        now.committed!=entry_before.committed+2*1024*1024||
        now.failures!=entry_before.failures)return fail("GameSystem archive arena baseline",38);
 #ifdef __XSDK__
@@ -548,7 +548,7 @@ extern "C" int GalaxyGameFontCheckpoint(int status,const void* instance,const vo
     entry_checkpoint_seen=true;
     const auto now=galaxy360::arena::stats();
     if(now.regions!=entry_before.regions+3||
-       now.reserved!=entry_before.reserved+3*galaxy360::arena::span_bytes||
+       now.reserved!=entry_before.reserved+3*galaxy360::arena::game_span_bytes||
        now.committed!=entry_before.committed+2*1024*1024||
        now.failures!=entry_before.failures)return fail("GameSystem font arena baseline",40);
 #ifdef __XSDK__
@@ -564,7 +564,7 @@ extern "C" int GalaxyGameSequenceCheckpoint(int status,const void* instance,cons
     const auto now=galaxy360::arena::stats();
     if(status||!entry_checkpoint_seen||sequence_checkpoint_seen||!instance||!director||ownedCount!=33||
        now.regions!=entry_before.regions+3||
-       now.reserved!=entry_before.reserved+3*galaxy360::arena::span_bytes||
+       now.reserved!=entry_before.reserved+3*galaxy360::arena::game_span_bytes||
        now.committed!=entry_before.committed+2*1024*1024||
        now.failures!=entry_before.failures)return fail("GameSystem actual sequence graph",41);
     sequence_checkpoint_seen=true;
@@ -581,7 +581,7 @@ extern "C" int GalaxyGameSceneCheckpoint(int status,const void* instance,const v
     const auto now=galaxy360::arena::stats();
     if(status||!entry_checkpoint_seen||!sequence_checkpoint_seen||scene_checkpoint_seen||!instance||!controller||ownedCount!=7||
        now.regions!=entry_before.regions+3||
-       now.reserved!=entry_before.reserved+3*galaxy360::arena::span_bytes||
+       now.reserved!=entry_before.reserved+3*galaxy360::arena::game_span_bytes||
        now.committed!=entry_before.committed+2*1024*1024||
        now.failures!=entry_before.failures)return fail("GameSystem actual scene controller graph",43);
     scene_checkpoint_seen=true;
@@ -602,7 +602,7 @@ extern "C" int GalaxyGameMessageCheckpoint(int status,const void* instance,const
        !instance||!rawMessage||!rawTable||messageSize!=message.size()||tableSize!=table.size()||
        std::memcmp(rawMessage,message.data(),message.size())||std::memcmp(rawTable,table.data(),table.size())||
        now.regions!=entry_before.regions+4||
-       now.reserved!=entry_before.reserved+4*galaxy360::arena::span_bytes||
+       now.reserved!=entry_before.reserved+4*galaxy360::arena::game_span_bytes||
        now.committed!=entry_before.committed+2*1024*1024||
        now.failures!=entry_before.failures)return fail("GameSystem actual message resources",45);
     message_checkpoint_seen=true;
@@ -620,7 +620,7 @@ extern "C" int GalaxyGameControlsCheckpoint(int status,const void* instance,U32 
     if(status||!entry_checkpoint_seen||!sequence_checkpoint_seen||!scene_checkpoint_seen||!message_checkpoint_seen||
        controls_checkpoint_seen||!instance||ownedCount!=34||
        now.regions!=entry_before.regions+4||
-       now.reserved!=entry_before.reserved+4*galaxy360::arena::span_bytes||
+       now.reserved!=entry_before.reserved+4*galaxy360::arena::game_span_bytes||
        now.committed!=entry_before.committed+2*1024*1024||
        now.failures!=entry_before.failures)return fail("GameSystem actual controls and display",47);
     controls_checkpoint_seen=true;
@@ -637,7 +637,7 @@ extern "C" int GalaxyGameErrorWatcherCheckpoint(int status,const void* instance,
     const auto now=galaxy360::arena::stats();
     if(status||!entry_checkpoint_seen||!sequence_checkpoint_seen||!scene_checkpoint_seen||!message_checkpoint_seen||!controls_checkpoint_seen||
        error_checkpoint_seen||!instance||!raw||size!=sizeof synthetic_nlyt||std::memcmp(raw,synthetic_nlyt,size)||
-       now.regions!=entry_before.regions+4||now.reserved!=entry_before.reserved+4*galaxy360::arena::span_bytes||
+       now.regions!=entry_before.regions+4||now.reserved!=entry_before.reserved+4*galaxy360::arena::game_span_bytes||
        now.committed!=entry_before.committed+2*1024*1024||now.failures!=entry_before.failures)
         return fail("GameSystem original final init and ErrorWatcher",49);
     error_checkpoint_seen=true;
@@ -656,7 +656,7 @@ extern "C" int GalaxyGameSoundTableCheckpoint(int status,const void* instance,co
     if(status||!entry_checkpoint_seen||!sequence_checkpoint_seen||!scene_checkpoint_seen||!message_checkpoint_seen||
        !controls_checkpoint_seen||!error_checkpoint_seen||sound_checkpoint_seen||!instance||!raw||size!=expected.size()||
        std::memcmp(raw,expected.data(),expected.size())||now.regions!=entry_before.regions+5||
-       now.reserved!=entry_before.reserved+5*galaxy360::arena::span_bytes||now.committed<=entry_before.committed+2*1024*1024||
+       now.reserved!=entry_before.reserved+5*galaxy360::arena::game_span_bytes||now.committed<=entry_before.committed+2*1024*1024||
        now.failures!=entry_before.failures)return fail("GameSystem actual SoundArchive pre-clock metadata",51);
     sound_checkpoint_seen=true;
 #ifdef __XSDK__
@@ -679,7 +679,7 @@ extern "C" int GalaxyGameAudioMetaCheckpoint(int status,const void* instance,con
     const void* expected[]={bct.data(),csw.data(),bmt.data(),nmes.data(),cit.data()};
     const U32 expectedSizes[]={U32(bct.size()),U32(csw.size()),U32(bmt.size()),U32(nmes.size()),U32(cit.size())};
     bool valid=!status&&instance&&raw&&sizes&&sound_checkpoint_seen&&!meta_checkpoint_seen&&
-        now.regions==entry_before.regions+4&&now.reserved==entry_before.reserved+4*galaxy360::arena::span_bytes&&
+        now.regions==entry_before.regions+4&&now.reserved==entry_before.reserved+4*galaxy360::arena::game_span_bytes&&
         now.committed>entry_before.committed+2*1024*1024&&now.failures==entry_before.failures;
     for(unsigned i=0;valid&&i<5;++i)valid=raw[i]&&sizes[i]==expectedSizes[i]&&!std::memcmp(raw[i],expected[i],sizes[i]);
     if(!valid)return fail("GameSystem actual speaker/ME/chord archive metadata",53);
@@ -710,7 +710,7 @@ extern "C" int GalaxyGameBootSceneCheckpoint(int status,const void* instance,U32
     const auto now=galaxy360::arena::stats();
     const auto expected=entry_before.regions+(phase?5:7);
     if(status||!instance||count!=5||phase>1||!audio_nerve_checkpoint_seen||
-       now.regions!=expected||now.reserved!=entry_before.reserved+(phase?5:7)*galaxy360::arena::span_bytes||
+       now.regions!=expected||now.reserved!=entry_before.reserved+(phase?5:7)*galaxy360::arena::game_span_bytes||
        now.failures!=entry_before.failures||(!phase&&(boot_scene_loaded||boot_scene_released))||
        (phase&&(!boot_scene_loaded||boot_scene_released)))
         return fail("Original BootScene ready/scene arena release",59);
@@ -729,7 +729,7 @@ extern "C" int GalaxyGameAudioInitCheckpoint(int status,const void* instance,U32
     const auto now=galaxy360::arena::stats();
     if(status||!instance||ticks<70||audio_init_checkpoint_seen||!entry_checkpoint_seen||!sequence_checkpoint_seen||
        !scene_checkpoint_seen||!message_checkpoint_seen||!controls_checkpoint_seen||!error_checkpoint_seen||!sound_checkpoint_seen||
-       now.regions!=entry_before.regions+5||now.reserved!=entry_before.reserved+5*galaxy360::arena::span_bytes||
+       now.regions!=entry_before.regions+5||now.reserved!=entry_before.reserved+5*galaxy360::arena::game_span_bytes||
        now.committed<=entry_before.committed+2*1024*1024||now.failures!=entry_before.failures)
         return fail("GameSystem actual AudSystem create/reset and joined clock",55);
     audio_init_checkpoint_seen=true;

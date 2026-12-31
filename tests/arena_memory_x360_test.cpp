@@ -52,18 +52,18 @@ int main(){
 #ifdef GALAXY_ARENA_NT_TEST
     GalaxyArenaNtVerify();
 #endif
-    // Cinque span originali contemporanei (root/permanent/game/sceneFiles/scene).
+    // Sette span Boot contemporanei (root/permanent/game/sceneFiles/scene/speaker/sound).
     // E' capacita' virtuale; il commit resta 1 MiB per span.
     const auto large_before=stats();
     constexpr std::uint64_t step=1024*1024;
-    std::uint8_t* spans[5]{};
-    for(unsigned i=0;i<5;++i){
+    std::uint8_t* spans[7]{};
+    for(unsigned i=0;i<7;++i){
         spans[i]=static_cast<std::uint8_t*>(reserve_game_span());
         assert(spans[i]&&reinterpret_cast<std::uintptr_t>(spans[i])%game_page_bytes==0);
         const auto start=reinterpret_cast<std::uintptr_t>(spans[i]);
         for(unsigned j=0;j<i;++j){
             const auto prior=reinterpret_cast<std::uintptr_t>(spans[j]);
-            assert(start>=prior+span_bytes||prior>=start+span_bytes);
+            assert(start>=prior+game_span_bytes||prior>=start+game_span_bytes);
         }
         assert(stats().committed==large_before.committed+i*step);
         const auto reserved=stats();
@@ -78,20 +78,20 @@ int main(){
         assert(commit(spans[i],step)&&spans[i][0]==std::uint8_t(0x20+i));
     }
     const auto full=stats();
-    assert(full.regions==large_before.regions+5&&full.reserved==large_before.reserved+5*span_bytes&&
-           full.committed==large_before.committed+5*step);
+    assert(full.regions==large_before.regions+7&&full.reserved==large_before.reserved+7*game_span_bytes&&
+           full.committed==large_before.committed+7*step);
     assert(decommit(spans[2],step));
     assert(commit(spans[2],step)&&spans[2][0]==0&&spans[2][step-1]==0);
-    for(unsigned i=0;i<5;++i)if(i!=2){
+    for(unsigned i=0;i<7;++i)if(i!=2){
         assert(spans[i][0]==std::uint8_t(0x20+i)&&spans[i][step-1]==std::uint8_t(0x60+i));
     }
-    std::printf("GALAXY_ARENA_LARGE_SPANS PASS regions=5 reserved_delta=%llu committed_delta=%llu granularity=%u\n",
+    std::printf("GALAXY_ARENA_LARGE_SPANS PASS regions=7 reserved_delta=%llu committed_delta=%llu granularity=%u\n",
        (unsigned long long)(full.reserved-large_before.reserved),
        (unsigned long long)(full.committed-large_before.committed),unsigned(game_page_bytes));
-    for(unsigned i=5;i-->0;)assert(release(spans[i],span_bytes));
+    for(unsigned i=7;i-->0;)assert(release(spans[i],game_span_bytes));
     const auto large_after=stats();
     assert(large_after.regions==large_before.regions&&large_after.reserved==large_before.reserved&&
-           large_after.committed==large_before.committed&&large_after.failures==large_before.failures+10);
+           large_after.committed==large_before.committed&&large_after.failures==large_before.failures+14);
 #ifdef GALAXY_ARENA_NT_TEST
     GalaxyArenaNtVerifyLarge();
 #endif
