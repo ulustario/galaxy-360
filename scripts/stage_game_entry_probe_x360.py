@@ -15,6 +15,7 @@ extern "C" int GalaxyGameEntryCheckpoint(int, const void*, const void*, const vo
 extern "C" void GalaxyGameEntryComplete(int) __attribute__((weak,noreturn));
 extern "C" void GalaxyDestroyBootProbeArenas();
 extern "C" int GalaxyGameInitCheckpoint(int,const void*,const void*,const void*,const void*) __attribute__((weak));
+extern "C" int GalaxyGameArchiveCheckpoint(int,const void*,const void*,const void*,const void*,const void*,const void*) __attribute__((weak));
 static int sGameInitProbeStatus=-1;
 #endif
 extern "C" void nebula_game_main(void) {''')
@@ -23,7 +24,7 @@ extern "C" void nebula_game_main(void) {''')
 #if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
     // Solo il gate dedicato fornisce entrambe le callback. Nessun cambio
     // al percorso originale negli altri XEX; macro assente in produzione.
-    if(GalaxyGameEntryCheckpoint && GalaxyGameEntryComplete && !GalaxyGameInitCheckpoint){
+    if(GalaxyGameEntryCheckpoint && GalaxyGameEntryComplete && !GalaxyGameInitCheckpoint && !GalaxyGameArchiveCheckpoint){
         NebulaArena* root=NebulaArena::root();
         NebulaArena* permanent=Arenas::permanent();
         NebulaArena* game=Arenas::game();
@@ -61,7 +62,7 @@ extern "C" void nebula_game_main(void) {''')
 
     pGameSystem->drawFrame();''','''    GameSystem* pGameSystem = SingletonHolder< GameSystem >::get();
 #if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
-    if(GalaxyGameInitCheckpoint && GalaxyGameEntryComplete){
+    if((GalaxyGameInitCheckpoint || GalaxyGameArchiveCheckpoint) && GalaxyGameEntryComplete){
         // Solo processo di test terminale: distruggere il vero singleton
         // prima delle sue arene. Il puntatore statico non viene riusato.
         const auto address=reinterpret_cast<uintptr_t>(pGameSystem);
@@ -86,7 +87,7 @@ extern "C" void nebula_game_main(void) {''')
     mObjHolder = new GameSystemObjHolder();''','''    pHost->mods_start(pHost->user);
     Frame::registerPipelineList();
 #if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
-    if(GalaxyGameInitCheckpoint && GalaxyGameEntryComplete){
+    if(GalaxyGameInitCheckpoint && GalaxyGameEntryComplete && !GalaxyGameArchiveCheckpoint){
         // Entrambe le chiamate originali sopra sono gia' avvenute.
         // Il primo archive obbligatorio viene montato dal costruttore
         // successivo; non simulare l'asset o inizializzare a meta'.
@@ -103,6 +104,61 @@ extern "C" void nebula_game_main(void) {''')
     }
 #endif
     mObjHolder = new GameSystemObjHolder();''')
+    text=one(text,'#include "Game/System/GameAssets.hpp"','''#include "Game/System/GameAssets.hpp"
+#if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
+#include "Game/System/AssetFolder.hpp"
+#include "Game/NameObj/NameObj.hpp"
+#include "Game/Util/FileUtil.hpp"
+#include "Game/System/Language.hpp"
+#endif''')
+    text=one(text,'''    mObjHolder = new GameSystemObjHolder();
+    mFontHolder = new GameSystemFontHolder();''','''    mObjHolder = new GameSystemObjHolder();
+#if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
+    if(GalaxyGameArchiveCheckpoint && GalaxyGameEntryComplete){
+        // Il costruttore reale ha gia' creato il registro e montato
+        // l'archivio obbligatorio tramite il vero AssetStore.
+        auto* root=NebulaArena::root();
+        auto* permanent=Arenas::permanent();
+        auto* reg=SingletonHolder<NameObjRegister>::get();
+        auto* list=mObjHolder->mObjHolder;
+        auto* archive=MR::getArchive("ErrorMessageArchive");
+        const auto* payload=archive?static_cast<const u8*>(archive->getResource("marker.bin")):nullptr;
+        bool valid=root&&permanent&&reg&&list&&archive&&payload&&
+            SingletonHolder<GameSystem>::get()==this&&NebulaArena::findFromRoot(this)==root&&
+            NebulaArena::findFromRoot(reg)==root&&NebulaArena::findFromRoot(list)==permanent&&
+            NebulaArena::findFromRoot(mObjHolder)==permanent&&NebulaArena::findFromRoot(archive)==permanent&&
+            NebulaArena::findFromRoot(const_cast<u8*>(payload))==permanent&&
+            MR::getArchiveArena("ErrorMessageArchive")==permanent&&
+            archive->getResSize(payload)==32&&archive->countFile("/")==1&&
+            !strcmp(MR::getCurrentLanguagePrefix(),"UsEnglish")&&
+            reg->mHolder==list&&!list->find("synthetic:object")&&
+            !mObjHolder->mAudioSystem&&!mObjHolder->mMessageHolder&&!mFontHolder&&!mSpine;
+        NameObj* marker=nullptr;
+        if(valid){
+            marker=new NameObj("synthetic:object");
+            valid=marker&&list->find("synthetic:object")==marker&&marker->mNameHolder==list&&
+                NebulaArena::findFromRoot(marker)==permanent;
+            if(valid){
+                marker->setName("synthetic:renamed");
+                valid=!list->find("synthetic:object")&&list->find("synthetic:renamed")==marker;
+            }
+        }
+        sGameInitProbeStatus=GalaxyGameArchiveCheckpoint(valid?0:1,this,root,permanent,mObjHolder,archive,payload);
+        // Il terminale di test rilascia gli oggetti effettivamente creati,
+        // i buffer interni del holder rimasti appartengono alla sua arena.
+        if(list)list->clearArray();
+        delete marker;
+        if(reg)reg->setCurrentHolder(nullptr);
+        delete list;mObjHolder->mObjHolder=nullptr;
+        delete reg;
+        delete mObjHolder;mObjHolder=nullptr;
+        GameAssets::unloadArena(permanent);
+        if(GameAssets::findArchive("ErrorMessageArchive",nullptr))sGameInitProbeStatus=6;
+        // Gli statici singleton non vengono riusati dopo il terminale.
+        return;
+    }
+#endif
+    mFontHolder = new GameSystemFontHolder();''')
     return text
 
 def stage_arenas(text):
