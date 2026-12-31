@@ -5,6 +5,8 @@
 extern "C" {
 #if defined(GALAXY_FONT_RENDER_AS_PROVIDER)
 #include "galaxy_glyph_bundle.h"
+#elif defined(GALAXY_CAPTURE_PICTURE_AS_PROVIDER)
+#include "galaxy_picture_bundle.h"
 #else
 #include "galaxy_material_bundle.h"
 #endif
@@ -40,6 +42,9 @@ bool bundle_ok() {
     #if defined(GALAXY_FONT_RENDER_AS_PROVIDER)
     const Stage stages[]{{galaxy_glyph_vert_spirv,GALAXY_GLYPH_VERT_SPIRV_BYTES},
         {galaxy_glyph_frag_spirv,GALAXY_GLYPH_FRAG_SPIRV_BYTES}};
+    #elif defined(GALAXY_CAPTURE_PICTURE_AS_PROVIDER)
+    const Stage stages[]{{galaxy_picture_vert_spirv,GALAXY_PICTURE_VERT_SPIRV_BYTES},
+        {galaxy_picture_frag_spirv,GALAXY_PICTURE_FRAG_SPIRV_BYTES}};
     #else
     const Stage stages[]{{galaxy_flat_vert_spirv,GALAXY_FLAT_VERT_SPIRV_BYTES},
         {galaxy_flat_frag_spirv,GALAXY_FLAT_FRAG_SPIRV_BYTES},
@@ -190,7 +195,7 @@ struct Context {
         fi.renderPass=pass;fi.attachmentCount=2;fi.pAttachments=views;fi.width=fi.height=side;fi.layers=1;
         CHECK(vkCreateFramebuffer(d,&fi,nullptr,&fb));return true;
     }
-    bool pipeline(Program program,ProgramGpu& p,const uint32_t* vs,size_t vsbytes,const uint32_t* ps,size_t psbytes,const StateOverride* state=nullptr) {
+    bool pipeline(Program program,ProgramGpu& p,const uint32_t* vs,size_t vsbytes,const uint32_t* ps,size_t psbytes,const StateOverride* state=nullptr,VkRenderPass compatible_pass=VK_NULL_HANDLE) {
         VkShaderModuleCreateInfo mi{};mi.sType=VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;mi.codeSize=vsbytes;mi.pCode=vs;
         CHECK(vkCreateShaderModule(d,&mi,nullptr,&p.vs));mi.codeSize=psbytes;mi.pCode=ps;CHECK(vkCreateShaderModule(d,&mi,nullptr,&p.ps));
         std::array<VkDescriptorSetLayoutBinding,3> bindings{};VkDescriptorSetLayoutCreateInfo li{};li.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
@@ -217,7 +222,7 @@ struct Context {
         VkPipelineColorBlendStateCreateInfo cb{};cb.sType=VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;cb.attachmentCount=1;cb.pAttachments=&blend;
         VkGraphicsPipelineCreateInfo g{};g.sType=VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;g.stageCount=2;g.pStages=stages;
         g.pVertexInputState=&vi;g.pInputAssemblyState=&ia;g.pViewportState=&vsci;g.pRasterizationState=&ra;g.pMultisampleState=&ms;g.pDepthStencilState=&ds;g.pColorBlendState=&cb;
-        g.layout=p.layout;g.renderPass=pass;
+        g.layout=p.layout;g.renderPass=compatible_pass?compatible_pass:pass;
         CHECK(vkCreateGraphicsPipelines(d,VK_NULL_HANDLE,1,&g,nullptr,&p.pipeline));return true;
     }
     bool material_resources() {

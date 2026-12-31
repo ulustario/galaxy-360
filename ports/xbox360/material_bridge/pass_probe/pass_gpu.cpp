@@ -38,16 +38,17 @@ struct PassGpu : Context {
         fi.renderPass=rp;fi.attachmentCount=ri.attachmentCount;fi.pAttachments=views;fi.width=fi.height=side;fi.layers=1;
         CHECK(vkCreateFramebuffer(d,&fi,nullptr,&frame));return true;
     }
-    bool resources(){
+    bool resources(unsigned capture_count=2,unsigned result_count=3){
+        if(capture_count==0||capture_count>2||result_count!=capture_count+1)return false;
         if(!image(target,colour_format,side,side,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,
             VK_IMAGE_ASPECT_COLOR_BIT,VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT|VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT)||
            !image(depth,depth_format,side,side,VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
             VK_IMAGE_ASPECT_DEPTH_BIT|VK_IMAGE_ASPECT_STENCIL_BIT,VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT))return false;
-        for(auto& i:capture)if(!image(i,colour_format,side,side,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,
+        for(unsigned n=0;n<capture_count;++n)if(!image(capture[n],colour_format,side,side,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,
             VK_IMAGE_ASPECT_COLOR_BIT,VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT|VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT))return false;
         static uint8_t poison[3*read_bytes];std::memset(poison,0xa5,sizeof poison);
         return make_pass(true,pass,fb)&&make_pass(false,colour_pass,colour_fb)&&
-            buffer(readback,sizeof poison,VK_BUFFER_USAGE_TRANSFER_DST_BIT,poison,true);
+            buffer(readback,result_count*read_bytes,VK_BUFFER_USAGE_TRANSFER_DST_BIT,poison,true);
     }
     __attribute__((noinline)) bool render_list(const NebulaFrameList& list){
         if(!PassInput::valid(list))return false;
@@ -144,11 +145,16 @@ struct PassGpu : Context {
         return !errors&&raw&&ppm&&!counts.compiled&&!counts.read;
     }
 };
+#if !defined(GALAXY_GAME_FRAME_PASS_AS_PROVIDER)
 bool sink(void* p,const NebulaFrameList& list){return static_cast<PassGpu*>(p)->render_list(list);}
+#endif
 }
+#if !defined(GALAXY_GAME_FRAME_PASS_AS_PROVIDER)
 int main(){
     PassGpu c;static PassInput input;
     if(!bundle_ok()||!c.init()||!c.resources()||!input.run(sink,&c))return 1;
     xsdk_log_write("GALAXY_GAME_FRAME_GPU PASS defaults=1 clear=3 copy=2 show=1 targets=2 freed=2");
     return 0;
 }
+
+#endif

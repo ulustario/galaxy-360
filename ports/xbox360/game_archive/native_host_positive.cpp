@@ -19,6 +19,9 @@
 #if defined(GALAXY_NATIVE_GAME_FONT_HOST_TEST)
 #include "galaxy_nfnt_fixture.hpp"
 #endif
+#if defined(GALAXY_NATIVE_GAME_MESSAGE_HOST_TEST)
+#include "cooked_fixture.hpp"
+#endif
 #ifdef __XSDK__
 #include <xsdk/log.h>
 #endif
@@ -41,6 +44,9 @@ bool sequence_checkpoint_seen=false;
 #endif
 #if defined(GALAXY_NATIVE_GAME_SCENE_HOST_TEST)
 bool scene_checkpoint_seen=false;
+#endif
+#if defined(GALAXY_NATIVE_GAME_MESSAGE_HOST_TEST)
+bool message_checkpoint_seen=false;
 #endif
 #endif
 #if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
@@ -71,6 +77,32 @@ bool make_pack(){
     constexpr U64 font_pos=archive_pos+32;
     constexpr U64 font_size=sizeof(galaxy_nfnt_fixture);
     static_assert(font_size==2208);
+#if defined(GALAXY_NATIVE_GAME_MESSAGE_HOST_TEST)
+    constexpr U64 layout_pos=font_pos+font_size,layout_size=16;
+    constexpr U64 message_pos=layout_pos+layout_size;
+    constexpr U64 message_size=galaxy::x360::cooked::fixture::message_size;
+    constexpr U64 table_pos=message_pos+message_size;
+    constexpr U64 table_size=galaxy::x360::cooked::fixture::table_size;
+    constexpr U64 archive_size=32+font_size+layout_size+message_size+table_size;
+    const N nodes[]={
+        {"","",data_pos,payload_size+archive_size,0,1,1,2},
+        {"Dir","Dir",data_pos,payload_size,0,1,3,1},
+        {"NebulaData","NebulaData",archive_pos,archive_size,0,1,4,1},
+        {"probe.dat","Dir/probe.dat",data_pos,payload_size,1,0,0,0},
+        {"ErrorMessageArchive","NebulaData/ErrorMessageArchive",archive_pos,archive_size,2,3,5,3},
+        {"marker.bin","NebulaData/ErrorMessageArchive/marker.bin",archive_pos,32,4,0,0,0},
+        {"LayoutData","NebulaData/ErrorMessageArchive/LayoutData",font_pos,font_size+layout_size,4,1,8,2},
+        {"UsEnglish","NebulaData/ErrorMessageArchive/UsEnglish",message_pos,message_size+table_size,4,1,10,1},
+        {"EmbeddedFont","NebulaData/ErrorMessageArchive/LayoutData/EmbeddedFont",font_pos,font_size,6,1,11,1},
+        {"ErrorMessageWindow","NebulaData/ErrorMessageArchive/LayoutData/ErrorMessageWindow",layout_pos,layout_size,6,1,12,1},
+        {"MessageData","NebulaData/ErrorMessageArchive/UsEnglish/MessageData",message_pos,message_size+table_size,7,1,13,1},
+        {"MessageFont26.brfnt","NebulaData/ErrorMessageArchive/LayoutData/EmbeddedFont/MessageFont26.brfnt",font_pos,font_size,8,0,0,0},
+        {"probe.bin","NebulaData/ErrorMessageArchive/LayoutData/ErrorMessageWindow/probe.bin",layout_pos,layout_size,9,0,0,0},
+        {"System","NebulaData/ErrorMessageArchive/UsEnglish/MessageData/System",message_pos,message_size+table_size,10,1,14,2},
+        {"Message.bmg","NebulaData/ErrorMessageArchive/UsEnglish/MessageData/System/Message.bmg",message_pos,message_size,13,0,0,0},
+        {"MessageId.tbl","NebulaData/ErrorMessageArchive/UsEnglish/MessageData/System/MessageId.tbl",table_pos,table_size,13,0,0,0}
+    };
+#else
     constexpr U64 archive_size=32+font_size;
     const N nodes[]={
         {"","",data_pos,payload_size+archive_size,0,1,1,2},
@@ -83,6 +115,7 @@ bool make_pack(){
         {"EmbeddedFont","NebulaData/ErrorMessageArchive/LayoutData/EmbeddedFont",font_pos,font_size,6,1,8,1},
         {"MessageFont26.brfnt","NebulaData/ErrorMessageArchive/LayoutData/EmbeddedFont/MessageFont26.brfnt",font_pos,font_size,7,0,0,0}
     };
+#endif
 #else
     constexpr U64 archive_size=32;
     const N nodes[]={
@@ -114,6 +147,13 @@ bool make_pack(){
     for(unsigned i=0;i<32;++i)bytes[archive_pos+i]=U8(i^0xa7);
 #if defined(GALAXY_NATIVE_GAME_FONT_HOST_TEST)
     std::memcpy(bytes.data()+font_pos,galaxy_nfnt_fixture,font_size);
+#if defined(GALAXY_NATIVE_GAME_MESSAGE_HOST_TEST)
+    for(unsigned i=0;i<layout_size;++i)bytes[layout_pos+i]=U8(i^0x3c);
+    using namespace galaxy::x360::cooked;
+    const auto message=fixture::messages(Order::Little);const auto table=fixture::table(Order::Little);
+    std::memcpy(bytes.data()+message_pos,message.data(),message.size());
+    std::memcpy(bytes.data()+table_pos,table.data(),table.size());
+#endif
 #endif
 #else
     const std::string names=std::string("\0Dir\0",5)+"probe.dat"+'\0';
@@ -394,6 +434,27 @@ extern "C" int GalaxyGameSceneCheckpoint(int status,const void* instance,const v
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_MESSAGE_HOST_TEST)
+extern "C" int GalaxyGameMessageCheckpoint(int status,const void* instance,const void* rawMessage,const void* rawTable,U32 messageSize,U32 tableSize){
+    using namespace galaxy::x360::cooked;
+    const auto message=fixture::messages(Order::Little);const auto table=fixture::table(Order::Little);
+    const auto now=galaxy360::arena::stats();
+    if(status||!entry_checkpoint_seen||!sequence_checkpoint_seen||!scene_checkpoint_seen||message_checkpoint_seen||
+       !instance||!rawMessage||!rawTable||messageSize!=message.size()||tableSize!=table.size()||
+       std::memcmp(rawMessage,message.data(),message.size())||std::memcmp(rawTable,table.data(),table.size())||
+       now.regions!=entry_before.regions+4||
+       now.reserved!=entry_before.reserved+4*galaxy360::arena::span_bytes||
+       now.committed!=entry_before.committed+2*1024*1024||
+       now.failures!=entry_before.failures)return fail("GameSystem actual message resources",45);
+    message_checkpoint_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_MESSAGE nmsg=160 ntbl=192 records=2 tag=1 nodes=3 signed_float=1 raw_unchanged=1 second_copy=1 speaker_arena=1 layout_holder=1 committed_delta=2097152");
+#else
+    std::puts("GALAXY_GAME_MESSAGE nmsg=160 ntbl=192 records=2 tag=1 nodes=3 signed_float=1 raw_unchanged=1 second_copy=1 speaker_arena=1 layout_holder=1 committed_delta=2097152");
+#endif
+    return 0;
+}
+#endif
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean) __attribute__((noreturn));
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     const auto after=galaxy360::arena::stats();
@@ -404,13 +465,22 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
 #if defined(GALAXY_NATIVE_GAME_SCENE_HOST_TEST)
     if(!scene_checkpoint_seen)status=44;
 #endif
+#if defined(GALAXY_NATIVE_GAME_MESSAGE_HOST_TEST)
+    if(!message_checkpoint_seen)status=46;
+#endif
     if(status||!host_clean||!entry_checkpoint_seen||!clean||
        after.regions!=entry_before.regions||after.reserved!=entry_before.reserved||
        after.committed!=entry_before.committed||after.failures!=entry_before.failures){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
-#if defined(GALAXY_NATIVE_GAME_SCENE_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_MESSAGE_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_MESSAGE PASS: actual GameSystem object holder audio wrapper, resources and message init, bounded native tables, real tag/flow readers, reverse cleanup");
+#else
+    std::puts("GALAXY_NATIVE_GAME_MESSAGE_HOST PASS: actual GameSystem object holder audio wrapper, resources and message init, bounded native tables, real tag/flow readers, reverse cleanup");
+#endif
+#elif defined(GALAXY_NATIVE_GAME_SCENE_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_SCENE PASS: original Frame defaults, scene controller graph, first nerve, request guard, reverse cleanup; before messages");
 #else

@@ -373,5 +373,16 @@
       "tools/test_driver/test_actions.h"
     ],
     "timeout": 120
+  },
+  {
+    "id": "cooked-data",
+    "source": "ports/xbox360/cooked_data",
+    "target": "galaxy_cooked_data_test",
+    "script": "ports/xbox360/test_guest_cpu.ps1",
+    "markers": [
+      "GALAXY_COOKED_DATA counts=407 malformed=394 native_big=1",
+      "GALAXY_COOKED_DATA PASS NTBL+NMSG bounded endian conversion"
+    ],
+    "timeout": 120
   }
 ]

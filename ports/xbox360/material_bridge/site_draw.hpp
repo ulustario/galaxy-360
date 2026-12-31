@@ -62,7 +62,7 @@ inline Result site_geometry(const NebulaFrameList& list,const NebulaFrameItem& i
             uv=true;out.uv_offset=in.offset;
         }
     }
-    if(program==Program::TexModulate&&(!colour||!uv))return Result::Unsupported;
+    if((program==Program::TexModulate||program==Program::ScreenPicture)&&(!colour||!uv))return Result::Unsupported;
     out.vertices=static_cast<const uint8_t*>(list.ring_vertices)+item.ring_at;
     out.stride=item.mesh;out.vertices_count=item.ring_count;out.draw_count=item.count;out.first=item.first;
     if(item.flags&NEBULA_ITEM_INDEXED) {
@@ -127,7 +127,7 @@ inline bool expand_site(const SiteDraw& draw,Vertex* dest,size_t capacity) {
         const auto* src=g.vertices+size_t(index)*g.stride;
         float xyz[3];std::memcpy(xyz,src,sizeof xyz);
         Vertex v{{xyz[0],xyz[1],xyz[2],1},{1,1,1,1},{0,0,0,0}};
-        if(draw.material.program==Program::TexModulate) {
+        if(draw.material.program==Program::TexModulate||draw.material.program==Program::ScreenPicture) {
             const auto* c=src+g.colour_offset;
             v.colour={c[0]/255.0f,c[1]/255.0f,c[2]/255.0f,c[3]/255.0f};
             float uv[2];std::memcpy(uv,src+g.uv_offset,sizeof uv);
