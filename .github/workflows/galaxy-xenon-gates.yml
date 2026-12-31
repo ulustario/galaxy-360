@@ -420,6 +420,8 @@ jobs:
             ${{ runner.temp }}/galaxy-full-archive/build/game_inventory.json
             ${{ runner.temp }}/galaxy-full-archive/build/game_archive_members.txt
             ${{ runner.temp }}/galaxy-full-archive/build/game_archive_abi.txt
+            ${{ runner.temp }}/galaxy-full-archive/build/native-game-*-symbols.txt
+            ${{ runner.temp }}/galaxy-full-archive/build/native-game-*-disasm.txt
             ${{ runner.temp }}/galaxy-full-resources.tsv
           if-no-files-found: ignore
           retention-days: 7
