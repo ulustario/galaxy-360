@@ -25,6 +25,9 @@
 #if defined(GALAXY_NATIVE_GAME_ERROR_WATCHER_HOST_TEST)
 #include "synthetic_nlyt.hpp"
 #endif
+#if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
+#include "nsnd_fixture.hpp"
+#endif
 #ifdef __XSDK__
 #include <xsdk/log.h>
 #endif
@@ -56,6 +59,9 @@ bool controls_checkpoint_seen=false;
 #endif
 #if defined(GALAXY_NATIVE_GAME_ERROR_WATCHER_HOST_TEST)
 bool error_checkpoint_seen=false;
+#endif
+#if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
+bool sound_checkpoint_seen=false;
 #endif
 #endif
 #if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
@@ -99,7 +105,12 @@ bool make_pack(){
     constexpr U64 table_pos=message_pos+message_size;
     constexpr U64 table_size=galaxy::x360::cooked::fixture::table_size;
     constexpr U64 archive_size=32+font_size+layout_size+message_size+table_size;
-    const N nodes[]={
+#if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
+    constexpr U64 sound_pos=archive_pos+archive_size;
+    constexpr U64 sound_size=galaxy::x360::nsnd::fixture::size;
+    static_assert(sound_size==312);
+#endif
+    N nodes[]={
         {"","",data_pos,payload_size+archive_size,0,1,1,2},
         {"Dir","Dir",data_pos,payload_size,0,1,3,1},
         {"NebulaData","NebulaData",archive_pos,archive_size,0,1,4,1},
@@ -126,6 +137,9 @@ bool make_pack(){
         {"System","NebulaData/ErrorMessageArchive/UsEnglish/MessageData/System",message_pos,message_size+table_size,10,1,15,2},
         {"Message.bmg","NebulaData/ErrorMessageArchive/UsEnglish/MessageData/System/Message.bmg",message_pos,message_size,14,0,0,0},
         {"MessageId.tbl","NebulaData/ErrorMessageArchive/UsEnglish/MessageData/System/MessageId.tbl",table_pos,table_size,14,0,0,0}
+#if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
+        ,{},{}
+#endif
 #else
         {"System","NebulaData/ErrorMessageArchive/UsEnglish/MessageData/System",message_pos,message_size+table_size,10,1,14,2},
         {"Message.bmg","NebulaData/ErrorMessageArchive/UsEnglish/MessageData/System/Message.bmg",message_pos,message_size,13,0,0,0},
@@ -158,11 +172,32 @@ bool make_pack(){
     };
 #endif
     constexpr unsigned count=sizeof(nodes)/sizeof(nodes[0]);
+#if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
+    static_assert(count==19);
+    // Inserire AudioRes fra i tre figli contigui della radice e
+    // traslare gli indici degli altri record, mantenendo i subtree reali.
+    // Il vero indice NBSTORE è breadth-first: il figlio di AudioRes
+    // segue immediatamente i figli di Dir e NebulaData, non il loro subtree.
+    for(unsigned i=18;i>=7;--i)nodes[i]=nodes[i-2];
+    nodes[5]=nodes[4];nodes[4]=nodes[3];
+    auto shifted=[](U32 index){return index>=5?index+2:index>=3?index+1:index;};
+    for(unsigned i=0;i<count;++i){if(i==3||i==6)continue;
+        nodes[i].parent=shifted(nodes[i].parent);
+        nodes[i].first=shifted(nodes[i].first);
+    }
+    nodes[0].children=3;nodes[0].size+=sound_size;
+    nodes[3]={"AudioRes","AudioRes",sound_pos,sound_size,0,1,6,1};
+    nodes[6]={"SMR","AudioRes/SMR",sound_pos,sound_size,3,0,0,0};
+#endif
     std::string names;std::array<U32,count> offsets{};
     std::array<std::pair<U64,U32>,count> keys{};
     for(unsigned i=0;i<count;++i){offsets[i]=U32(names.size());names+=nodes[i].name;names+='\0';keys[i]={hash(nodes[i].path),i};}
     std::sort(keys.begin(),keys.end());
+#if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
+    const U64 ix=sound_pos+sound_size;
+#else
     const U64 ix=archive_pos+archive_size;
+#endif
     std::vector<U8> bytes(ix+count*56+names.size());
     auto* h=bytes.data();std::memcpy(h,"NBSTORE\0",8);p32(h+8,18);p32(h+12,count);
     p64(h+16,ix);p64(h+24,ix+count*40);p64(h+32,ix+count*56);p64(h+40,names.size());
@@ -186,6 +221,10 @@ bool make_pack(){
     const auto message=fixture::messages(Order::Little);const auto table=fixture::table(Order::Little);
     std::memcpy(bytes.data()+message_pos,message.data(),message.size());
     std::memcpy(bytes.data()+table_pos,table.data(),table.size());
+#if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
+    const auto sound=galaxy::x360::nsnd::fixture::make(galaxy::x360::nsnd::Order::Little);
+    std::memcpy(bytes.data()+sound_pos,sound.data(),sound.size());
+#endif
 #endif
 #endif
 #else
@@ -523,6 +562,24 @@ extern "C" int GalaxyGameErrorWatcherCheckpoint(int status,const void* instance,
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
+extern "C" int GalaxyGameSoundTableCheckpoint(int status,const void* instance,const void* raw,U32 size){
+    const auto now=galaxy360::arena::stats();
+    const auto expected=galaxy::x360::nsnd::fixture::make(galaxy::x360::nsnd::Order::Little);
+    if(status||!entry_checkpoint_seen||!sequence_checkpoint_seen||!scene_checkpoint_seen||!message_checkpoint_seen||
+       !controls_checkpoint_seen||!error_checkpoint_seen||sound_checkpoint_seen||!instance||!raw||size!=expected.size()||
+       std::memcmp(raw,expected.data(),expected.size())||now.regions!=entry_before.regions+5||
+       now.reserved!=entry_before.reserved+5*galaxy360::arena::span_bytes||now.committed<=entry_before.committed+2*1024*1024||
+       now.failures!=entry_before.failures)return fail("GameSystem actual SoundArchive pre-clock metadata",51);
+    sound_checkpoint_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_SOUND_TABLE bytes=312 sections=3 groups=3 items=5 names=3 owned_copy=1 voices=4096 clock=0 raw_unchanged=1 sound_arena=1");
+#else
+    std::puts("GALAXY_GAME_SOUND_TABLE bytes=312 sections=3 groups=3 items=5 names=3 owned_copy=1 voices=4096 clock=0 raw_unchanged=1 sound_arena=1");
+#endif
+    return 0;
+}
+#endif
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean) __attribute__((noreturn));
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     const auto after=galaxy360::arena::stats();
@@ -542,13 +599,22 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
 #if defined(GALAXY_NATIVE_GAME_ERROR_WATCHER_HOST_TEST)
     if(!error_checkpoint_seen)status=50;
 #endif
+#if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
+    if(!sound_checkpoint_seen)status=52;
+#endif
     if(status||!host_clean||!entry_checkpoint_seen||!clean||
        after.regions!=entry_before.regions||after.reserved!=entry_before.reserved||
        after.committed!=entry_before.committed||after.failures!=entry_before.failures){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
-#if defined(GALAXY_NATIVE_GAME_ERROR_WATCHER_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_SOUND_TABLE PASS: original pre-clock SoundSystem and SoundArchive metadata, bounded native tables, real lookups, reverse cleanup");
+#else
+    std::puts("GALAXY_NATIVE_GAME_SOUND_TABLE_HOST PASS: original pre-clock SoundSystem and SoundArchive metadata, bounded native tables, real lookups, reverse cleanup");
+#endif
+#elif defined(GALAXY_NATIVE_GAME_ERROR_WATCHER_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_ERROR_WATCHER PASS: complete original GameSystem init, actual sized LayoutManager, ErrorWatcher, restart and deferred HomeButton, reverse cleanup");
 #else
