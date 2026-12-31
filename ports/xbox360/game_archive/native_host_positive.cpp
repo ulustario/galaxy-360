@@ -34,6 +34,9 @@ constexpr char save_name[]="probe-save.bin";
 galaxy360::arena::Stats entry_before{};
 bool entry_checkpoint_seen=false;
 #endif
+#if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
+unsigned init_event_count=0;bool init_events_valid=true;
+#endif
 constexpr U8 payload(unsigned n){return U8(n^0x5a);}
 void p32(U8* p,U32 x){for(unsigned i=0;i<4;i++){p[i]=U8(x);x>>=8;}}
 void p64(U8* p,U64 x){for(unsigned i=0;i<8;i++){p[i]=U8(x);x>>=8;}}
@@ -228,6 +231,31 @@ extern "C" int GalaxyGameEntryCheckpoint(int status,const void* root,const void*
 #endif
     return 0;
 }
+#if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
+extern "C" void GalaxyGameInitHostEvent(unsigned event,int result){
+    // mods_start senza mod, poi lookup reale del file opzionale mancante.
+    // Nessuna callback sostituita e nessuna pipeline finta.
+    init_events_valid=init_events_valid&&event==init_event_count&&((event==0&&result==1)||(event==1&&result==0));
+    ++init_event_count;
+}
+extern "C" int GalaxyGameInitCheckpoint(int status,const void* instance,const void* root,
+    const void* permanent,const void* game){
+    if(status||entry_checkpoint_seen||!instance||!root||!permanent||!game||
+       !init_events_valid||init_event_count!=2)return fail("GameSystem actual prefix",34);
+    entry_checkpoint_seen=true;
+    const auto now=galaxy360::arena::stats();
+    if(now.regions!=entry_before.regions+3||
+       now.reserved!=entry_before.reserved+3*galaxy360::arena::span_bytes||
+       now.committed!=entry_before.committed+1024*1024||
+       now.failures!=entry_before.failures)return fail("GameSystem singleton arena baseline",35);
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_INIT_PREFIX singleton_root=1 mods_empty=1 pipeline_missing=1 regions=3 committed_delta=1048576");
+#else
+    std::puts("GALAXY_GAME_INIT_PREFIX singleton_root=1 mods_empty=1 pipeline_missing=1 regions=3 committed_delta=1048576");
+#endif
+    return 0;
+}
+#endif
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean) __attribute__((noreturn));
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     const auto after=galaxy360::arena::stats();
@@ -238,7 +266,13 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
+#if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
 #ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_INIT_PREFIX PASS: actual GameSystem::init, mods_start, optional pipeline missing, singleton destructor, arenas/host cleanup; before mandatory archive");
+#else
+    std::puts("GALAXY_NATIVE_GAME_INIT_PREFIX_HOST PASS: actual GameSystem::init, mods_start, optional pipeline missing, singleton destructor, arenas/host cleanup; before mandatory archive");
+#endif
+#elif defined(__XSDK__)
     xsdk_log_write("GALAXY_NATIVE_GAME_ENTRY PASS: actual nebula_game_run/game_main, root/permanent/game arenas, owned allocation, reverse release, host cleanup; no GameSystem::init/title");
 #else
     std::puts("GALAXY_NATIVE_GAME_ENTRY_HOST PASS: actual nebula_game_run/game_main, root/permanent/game arenas, owned allocation, reverse release, host cleanup; no GameSystem::init/title");
