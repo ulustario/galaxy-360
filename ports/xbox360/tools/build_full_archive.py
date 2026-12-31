@@ -69,6 +69,7 @@ def main():
     parser.add_argument("--native-game-message", action="store_true", help="Actual object-holder message initialization with bounded cooked data")
     parser.add_argument("--native-game-controls", action="store_true", help="Actual complete object-holder control/display initialization")
     parser.add_argument("--native-layout-plain", action="store_true", help="Actual sized NLYT plain-pane/group layout with independent endian oracle")
+    parser.add_argument("--native-tpl-plain", action="store_true", help="Actual TexMap and RenderTexture on bounded cooked TPL records")
     parser.add_argument("--native-game-error-watcher", action="store_true", help="Actual complete GameSystem init with strict ErrorWatcher sized layout")
     parser.add_argument("--material-pack", type=pathlib.Path, help="Try real Frame GPU gate with verified native pack")
     parser.add_argument("--glyph-pack", type=pathlib.Path, help="Try actual CharWriter glyph GPU gate with verified native pack")
@@ -174,7 +175,7 @@ def main():
     if a.native_game_error_watcher:
         run(sys.executable, ROOT/"scripts/stage_layout_manager_plain_x360.py", "--tree",source)
         run(sys.executable, ROOT/"scripts/stage_game_error_watcher_probe_x360.py", "--tree",source)
-    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False,glyph_pack="",game_sequence=False,game_scene=False,frame_pass=False,game_message=False,picture_pack="",game_controls=False,layout_plain=False,game_error=False):
+    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False,glyph_pack="",game_sequence=False,game_scene=False,frame_pass=False,game_message=False,picture_pack="",game_controls=False,layout_plain=False,game_error=False,tpl_plain=False):
         run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
         f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", f"-DV4X_ROOT={a.v4x.resolve()}",
         f"-DCMAKE_TOOLCHAIN_FILE={a.xsdk.resolve()/'cmake/xsdk.cmake'}",
@@ -199,6 +200,7 @@ def main():
         f"-DGALAXY_GAME_FRAME_PASS_GATE={'ON' if frame_pass else 'OFF'}",
         f"-DGALAXY_PICTURE_PACK={picture_pack}",
         f"-DGALAXY_NATIVE_LAYOUT_PLAIN_GATE={'ON' if layout_plain else 'OFF'}",
+        f"-DGALAXY_NATIVE_TPL_PLAIN_GATE={'ON' if tpl_plain else 'OFF'}",
         f"-DGALAXY_GAME_ERROR_WATCHER_ARCHIVE_TEST={'ON' if a.native_game_error_watcher else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_ERROR_WATCHER_GATE={'ON' if game_error else 'OFF'}")
     configure()
@@ -399,6 +401,28 @@ def main():
             (build/"native-game-layout-plain-symbols.txt").write_text("\n".join(line for line in syms.splitlines() if line.split() and line.split()[-1] in (*required,"_ZN2Ui6LayoutD2Ev"))+"\n")
             (build/"native-game-layout-plain-disasm.txt").write_text("\n".join(bodies))
             print("GALAXY_NLYT_NATIVE_LINK PASS original Layout Build, owned sized entry, order and matrix",flush=True)
+        if gate == "native-tpl-plain":
+            elf=pathlib.Path((build/(target+".elf-path.txt")).read_text().strip())
+            if not elf.is_file() or elf.open("rb").read(6)!=b"\x7fELF\x01\x02":
+                raise ValueError(f"{target}: missing linked PPC32 BE ELF")
+            syms=output(toolbin/"powerpc-xsdk-elf-nm","-n",elf)
+            defined={line.split()[-1] for line in syms.splitlines()
+                if re.fullmatch(r"[0-9a-fA-F]+ [tTwW] \S+",line)}
+            required=("_ZN2Ui6TexMap12ReplaceImageEPKvj","_ZN13RenderTexture4idOfEPKv","_ZN11NebulaArena7destroyEPS_","main")
+            if any(name not in defined for name in required):
+                raise ValueError(f"{target}: missing actual original texture and arena symbols")
+            bodies=[]
+            for symbol in required:
+                body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf)
+                if f"<{symbol}>:" not in body:
+                    raise ValueError(f"{target}: missing actual disassembly of {symbol}")
+                bodies.append(body)
+            for symbol in required[:-1]:
+                if not re.search(r"\bbl\s+[0-9a-fA-F]+\s+<"+symbol+r">",bodies[-1]):
+                    raise ValueError(f"{target}: original main call to {symbol} missing")
+            (build/"native-game-tpl-plain-symbols.txt").write_text("\n".join(line for line in syms.splitlines() if line.split() and line.split()[-1] in required)+"\n")
+            (build/"native-game-tpl-plain-disasm.txt").write_text("\n".join(bodies))
+            print("GALAXY_TPL_NATIVE_LINK PASS original TexMap ReplaceImage, RenderTexture idOf and arena destruction",flush=True)
         dest = a.output/gate
         dest.mkdir(parents=True, exist_ok=False)
         shutil.copyfile(xex, dest/xex.name)
@@ -647,6 +671,22 @@ def main():
             build_gate("native-layout-plain","galaxy_native_layout_plain_test",
                 ["GALAXY_NLYT_NATIVE PASS panes=5 groups=2 duplicate_lookup=1 tree=1 world=1 alpha=1 visibility=1 rename=1 copies=2 invalid=2 raw_unchanged=1 be_exact=1"])
         attempt("native-layout-plain",layout_plain_gate)
+    if a.native_tpl_plain:
+        def tpl_plain_gate():
+            tpl=ROOT/"ports/xbox360/tpl";host_test=build/"tpl-host-test"
+            run(sys.executable,tpl/"generate_tpl.py","--out-dir",build)
+            for filename,sha in (("synthetic.tpl","3392f55ae21c9ca04b17f06040116685bd80d3e16ed9cff84c6239f9876970df"),
+                                 ("synthetic.be.tpl","37911af590f0a723bfab5a4baadca6cffbf75181787a132bb9e54e41c136c1ee")):
+                raw=(build/filename).read_bytes()
+                if len(raw)!=448 or hashlib.sha256(raw).hexdigest()!=sha:
+                    raise ValueError("Unexpected synthetic TPL fixture shape")
+            run("g++","-std=c++17","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-pie","-no-pie","-g",
+                "-I",build,tpl/"test_tpl.cpp","-o",host_test)
+            run(host_test,env={**os.environ,"ASAN_OPTIONS":"detect_leaks=0"})
+            configure(tpl_plain=True)
+            build_gate("native-tpl-plain","galaxy_native_tpl_plain_test",
+                ["GALAXY_TPL_NATIVE PASS original TexMap and RenderTexture images=3 registered=3 cached=3 freed=3 targets=0 raw_unchanged=1 be_exact=1"])
+        attempt("native-tpl-plain",tpl_plain_gate)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         out.write("matrix="+json.dumps({"include":finished},separators=(",",":"))+"\n")
     return 1 if failed else 0
