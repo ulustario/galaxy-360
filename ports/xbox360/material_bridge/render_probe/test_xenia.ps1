@@ -4,9 +4,10 @@ param(
     [Parameter(Mandatory=$true)][string]$Archive,
     [Parameter(Mandatory=$true)][string]$Output,
     [switch]$RealFrame,
-    [switch]$Glyph
+    [switch]$Glyph,
+    [switch]$FramePass
 )
-if ($RealFrame -and $Glyph) { throw "Choose one render gate" }
+if ((@($RealFrame,$Glyph,$FramePass) | Where-Object { $_ }).Count -gt 1) { throw "Choose one render gate" }
 $ErrorActionPreference = 'Stop'
 $Expected = '43204eb2fcf12c8e0ffaca3c2fa9f399f4f00bc8ef689b8c30f1d4d5ab18c3b3'
 if ((Get-FileHash -Algorithm SHA256 $Archive).Hash.ToLowerInvariant() -ne $Expected) {
@@ -25,10 +26,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Xenia extraction failed' }
 $exe = Get-ChildItem -Path $emu -Filter xenia_canary.exe -Recurse | Select-Object -First 1
 if (!$exe) { throw 'Xenia executable missing' }
 New-Item -ItemType File -Path (Join-Path $exe.DirectoryName 'portable.txt') | Out-Null
-$baseName = if ($Glyph) { 'galaxy_nfnt_gpu' } elseif ($RealFrame) { 'galaxy_real_frame_gpu' } else { 'galaxy_material_render' }
-$marker = if ($Glyph) { 'GALAXY_NFNT_GPU PASS' } elseif ($RealFrame) { 'GALAXY_REAL_FRAME_GPU PASS' } else { 'GALAXY_MATERIAL_RENDER PASS' }
+$baseName = if ($FramePass) { 'galaxy_game_frame' } elseif ($Glyph) { 'galaxy_nfnt_gpu' } elseif ($RealFrame) { 'galaxy_real_frame_gpu' } else { 'galaxy_material_render' }
+$marker = if ($FramePass) { 'GALAXY_GAME_FRAME_GPU PASS defaults=1 clear=3 copy=2 show=1 targets=2 freed=2' } elseif ($Glyph) { 'GALAXY_NFNT_GPU PASS' } elseif ($RealFrame) { 'GALAXY_REAL_FRAME_GPU PASS' } else { 'GALAXY_MATERIAL_RENDER PASS' }
 $bundleMarker = if ($Glyph) { 'GALAXY_MATERIAL_BUNDLE entries=2 matched=2' } else { 'GALAXY_MATERIAL_BUNDLE entries=4 matched=4' }
-$pixelMarker = if ($Glyph) { 'GALAXY_NFNT_GPU checked=4096 errors=0 ppm=1 runtime_compiled=0 runtime_read=0' } else { 'runtime_compiled=0 runtime_read=0' }
+$pixelMarker = if ($FramePass) { 'GALAXY_GAME_FRAME checked=12288 errors=0 raw=1 ppm=1 runtime_compiled=0 runtime_read=0' } elseif ($Glyph) { 'GALAXY_NFNT_GPU checked=4096 errors=0 ppm=1 runtime_compiled=0 runtime_read=0' } else { 'runtime_compiled=0 runtime_read=0' }
 $guest = Join-Path $game "$baseName.xex"
 Copy-Item $Xex $guest
 New-Item -ItemType File -Path (Join-Path $game 'dbgprint.txt') | Out-Null
@@ -63,7 +64,11 @@ try {
     if (!$success) { throw 'Xenia failed to prove guest PASS and exit status 0' }
     $ppm = Join-Path $game "$baseName.ppm"
     if (!(Test-Path $ppm)) { throw 'Guest readback PPM missing' }
-    if ($Glyph) {
+    if ($FramePass) {
+        $raw = Join-Path $game "$baseName.bgra"
+        if (!(Test-Path $raw)) { throw 'Guest BGRA readback missing' }
+        & python (Join-Path $PSScriptRoot '../pass_probe/verify_pass_pixels.py') --raw $raw --ppm $ppm
+    } elseif ($Glyph) {
         # Rigenera gli stessi byte LE sintetici, fuori dalla cartella guest.
         $fixture = Join-Path $Output 'MessageFont26.brfnt'
         & python (Join-Path $PSScriptRoot '../../nfnt/generate_nfnt_fixture.py') --out $fixture

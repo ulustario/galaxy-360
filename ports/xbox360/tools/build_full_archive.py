@@ -65,6 +65,7 @@ def main():
     parser.add_argument("--native-game-archive", action="store_true", help="Actual mandatory archive mount and object holder before font")
     parser.add_argument("--native-game-font", action="store_true", help="Actual embedded NFNT holder with invented font fixture")
     parser.add_argument("--native-game-sequence", action="store_true", help="Actual GameSystem nerve and sequence constructors after font")
+    parser.add_argument("--native-game-scene", action="store_true", help="Actual Frame defaults and GameSystemSceneController constructor")
     parser.add_argument("--material-pack", type=pathlib.Path, help="Try real Frame GPU gate with verified native pack")
     parser.add_argument("--glyph-pack", type=pathlib.Path, help="Try actual CharWriter glyph GPU gate with verified native pack")
     parser.add_argument("--compiler-launcher", default="", help="Optional verified local C/C++ cache launcher; empty means direct compiler")
@@ -81,6 +82,8 @@ def main():
         parser.error("--native-game-font requires --native-game-archive")
     if a.native_game_sequence and not a.native_game_font:
         parser.error("--native-game-sequence requires --native-game-font")
+    if a.native_game_scene and not a.native_game_sequence:
+        parser.error("--native-game-scene requires --native-game-sequence")
     if a.glyph_pack and not a.native_game_font:
         parser.error("--glyph-pack requires --native-game-font shared synthetic NFNT")
     if a.compiler_launcher:
@@ -136,7 +139,9 @@ def main():
         run(sys.executable, ROOT/"scripts/stage_game_entry_probe_x360.py", "--tree", source)
     if a.native_game_sequence:
         run(sys.executable, ROOT/"scripts/stage_game_sequence_probe_x360.py", "--tree", source)
-    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False,glyph_pack="",game_sequence=False):
+    if a.native_game_scene:
+        run(sys.executable, ROOT/"scripts/stage_game_scene_probe_x360.py", "--tree", source)
+    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False,glyph_pack="",game_sequence=False,game_scene=False,frame_pass=False):
         run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
         f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", f"-DV4X_ROOT={a.v4x.resolve()}",
         f"-DCMAKE_TOOLCHAIN_FILE={a.xsdk.resolve()/'cmake/xsdk.cmake'}",
@@ -153,7 +158,9 @@ def main():
         f"-DGALAXY_NATIVE_GAME_ARCHIVE_GATE={'ON' if game_archive else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_FONT_GATE={'ON' if game_font else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_SEQUENCE_GATE={'ON' if game_sequence else 'OFF'}",
-        f"-DGALAXY_MATERIAL_PACK={pack}", f"-DGALAXY_GLYPH_PACK={glyph_pack}")
+        f"-DGALAXY_NATIVE_GAME_SCENE_GATE={'ON' if game_scene else 'OFF'}",
+        f"-DGALAXY_MATERIAL_PACK={pack}", f"-DGALAXY_GLYPH_PACK={glyph_pack}",
+        f"-DGALAXY_GAME_FRAME_PASS_GATE={'ON' if frame_pass else 'OFF'}")
     configure()
     run("cmake", "--build", build, "--target", "galaxy_raw_game", "--parallel", "4", "--", "-k", "0")
     archive = build/"libgalaxy_raw_game.a"
@@ -213,7 +220,7 @@ def main():
                 raise ValueError(f"{target}: missing XEX2")
         # Simboli e istruzioni reali dei due ingressi per confrontare il
         # controllo debole al link PPC; non copiare il binario ELF intero.
-        if gate in ("native-game-entry","native-game-init-prefix","native-game-archive-holder","native-game-nfnt-holder","native-game-sequence"):
+        if gate in ("native-game-entry","native-game-init-prefix","native-game-archive-holder","native-game-nfnt-holder","native-game-sequence","native-game-scene"):
             elf=pathlib.Path((build/(target+".elf-path.txt")).read_text().strip())
             if not elf.is_file() or elf.open("rb").read(4)!=b"\x7fELF":
                 raise ValueError(f"{target}: missing linked ELF for entry diagnostics")
@@ -227,7 +234,7 @@ def main():
                 raise ValueError(f"{target}: missing .text for weak hook audit")
             text_size,text_base=(int(v,16) for v in text_section.groups())
             disassembly=[]
-            for symbol in ("nebula_game_run","nebula_game_main","_ZN10GameSystem4initEv","GalaxyGameInitCheckpoint","GalaxyGameArchiveCheckpoint","GalaxyGameFontCheckpoint","GalaxyGameSequenceCheckpoint"):
+            for symbol in ("nebula_game_run","nebula_game_main","_ZN10GameSystem4initEv","GalaxyGameInitCheckpoint","GalaxyGameArchiveCheckpoint","GalaxyGameFontCheckpoint","GalaxyGameSequenceCheckpoint","GalaxyGameSceneCheckpoint"):
                 body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf)
                 disassembly.append(body)
                 if symbol in ("nebula_game_main","_ZN10GameSystem4initEv"):
@@ -238,6 +245,34 @@ def main():
                             raise ValueError(f"{target}: direct weak/out-of-text call {symbol} -> {address} {name}")
             print(f"GALAXY_ENTRY_WEAK_LINK PASS: {target}, typed indirect hooks, no direct GalaxyGame or out-of-text calls",flush=True)
             (build/(gate+"-disasm.txt")).write_text("\n".join(disassembly))
+        if gate == "game-frame-pass":
+            elf=pathlib.Path((build/(target+".elf-path.txt")).read_text().strip())
+            if not elf.is_file() or elf.open("rb").read(6)!=b"\x7fELF\x01\x02":
+                raise ValueError(f"{target}: missing linked PPC32 BE ELF")
+            syms=output(toolbin/"powerpc-xsdk-elf-nm","-n",elf)
+            defined={line.split()[-1] for line in syms.splitlines()
+                if re.fullmatch(r"[0-9a-fA-F]+ [tTwW] \S+",line)}
+            required=("_ZN5Frame12initDefaultsEv","_ZN9GameFrame5beginEv","_ZN9GameFrame3endEv",
+                "_ZN11GameTexture17createPixelTargetEjj","_ZN11GameTexture9copyFrameEv",
+                "_ZN5Frame10clearFrameEjj","_ZN5Frame9copyFrameEPKv","_ZN5Frame4showEv",
+                "_ZN5Frame3endEv","vkCmdBeginRenderPass","vkCmdEndRenderPass",
+                "vkCmdCopyImage","vkCmdCopyImageToBuffer","vkWaitForFences")
+            render=[name for name in defined if "PassGpu11render_list" in name]
+            runner=[name for name in defined if "PassInput3run" in name]
+            if any(name not in defined for name in required) or len(render)!=1 or len(runner)!=1:
+                raise ValueError(f"{target}: missing actual original/V4X symbols")
+            bodies=[]
+            for symbol in (*required,*render,*runner):
+                body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf)
+                if f"<{symbol}>:" not in body:
+                    raise ValueError(f"{target}: missing real disassembly of {symbol}")
+                bodies.append(body)
+            for name in ("vkCmdBeginRenderPass","vkCmdEndRenderPass","vkCmdCopyImage","vkCmdCopyImageToBuffer","vkWaitForFences"):
+                if not re.search(r"\bbl?\s+[0-9a-fA-F]+\s+<"+name+r">",bodies[-2]):
+                    raise ValueError(f"{target}: no actual consumer call {name}")
+            (build/"native-game-frame-pass-symbols.txt").write_text("\n".join(line for line in syms.splitlines() if line.split() and line.split()[-1] in (*required,*render,*runner))+"\n")
+            (build/"native-game-frame-pass-disasm.txt").write_text("\n".join(bodies))
+            print("GALAXY_GAME_FRAME_NATIVE_LINK PASS original GameFrame/GameTexture/Frame and real Vulkan clear/copy/readback calls",flush=True)
         dest = a.output/gate
         dest.mkdir(parents=True, exist_ok=False)
         shutil.copyfile(xex, dest/xex.name)
@@ -276,6 +311,23 @@ def main():
                  "runtime_compiled=0 runtime_read=0"],
                 "ports/xbox360/material_bridge/frame_consumer/test_frame_gpu.ps1")
         attempt("real-frame-gpu",gpu_gate)
+        def pass_gate():
+            pack=a.material_pack.resolve()
+            if not all((pack/name).is_file() for name in ("galaxy_material_bundle.c",
+                        "galaxy_material_bundle.h","material_manifest.json","bundle_verified.txt")):
+                raise ValueError("Verified native material pack unavailable")
+            manifest=json.loads((pack/"material_manifest.json").read_text())
+            if (manifest.get("spirv_only") is not False or len(manifest.get("shaders",[]))!=4
+                or any(not row.get("xenos_sha256") for row in manifest["shaders"])):
+                raise ValueError("Material shader pack not native/complete")
+            run(sys.executable, ROOT/"ports/xbox360/material_bridge/pass_probe/verify_pass_pixels.py", "--selftest")
+            configure(pack=pack,frame_pass=True)
+            build_gate("game-frame-pass","galaxy_game_frame_pass_test",
+                ["GALAXY_GAME_FRAME_GPU PASS defaults=1 clear=3 copy=2 show=1 targets=2 freed=2",
+                 "GALAXY_MATERIAL_BUNDLE entries=4 matched=4",
+                 "GALAXY_GAME_FRAME checked=12288 errors=0 raw=1 ppm=1 runtime_compiled=0 runtime_read=0"],
+                "ports/xbox360/material_bridge/pass_probe/test_pass_gpu.ps1")
+        attempt("game-frame-pass",pass_gate)
     host_staged = False
     if a.native_host:
         def host_gate():
@@ -361,6 +413,19 @@ def main():
                  "GALAXY_GAME_SEQUENCE spine=1 director=1 owned=33 save_uninitialized=1 story_step=1 registry=2 temp_counter=1 committed_delta=2097152",
                  "GALAXY_NATIVE_GAME_SEQUENCE PASS"])
         attempt("native-game-sequence",game_sequence_gate)
+    if a.native_game_scene:
+        def game_scene_gate():
+            if not host_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
+            if not positive_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_positive_probe_x360.py", "--tree", source)
+            configure(host=True,positive=True,game_entry=True,game_init=True,game_archive=True,game_font=True,game_sequence=True,game_scene=True)
+            build_gate("native-game-scene","galaxy_native_game_scene_test",
+                ["GALAXY_GAME_NFNT_HOLDER bytes=2208 glyphs=2 pages=2 sheet=16x8 raw_unchanged=1 second_copy=1 truncated_rejected=1 committed_delta=2097152",
+                 "GALAXY_GAME_SEQUENCE spine=1 director=1 owned=33 save_uninitialized=1 story_step=1 registry=2 temp_counter=1 committed_delta=2097152",
+                 "GALAXY_GAME_SCENE defaults=1 owned=7 intermission_step=1 placement_copy=1 request_guard=1 committed_delta=2097152",
+                 "GALAXY_NATIVE_GAME_SCENE PASS"])
+        attempt("native-game-scene",game_scene_gate)
     if a.glyph_pack:
         def glyph_gpu_gate():
             pack=a.glyph_pack.resolve()

@@ -39,6 +39,9 @@ bool entry_checkpoint_seen=false;
 #if defined(GALAXY_NATIVE_GAME_SEQUENCE_HOST_TEST)
 bool sequence_checkpoint_seen=false;
 #endif
+#if defined(GALAXY_NATIVE_GAME_SCENE_HOST_TEST)
+bool scene_checkpoint_seen=false;
+#endif
 #endif
 #if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
 unsigned init_event_count=0;bool init_events_valid=true;
@@ -374,6 +377,23 @@ extern "C" int GalaxyGameSequenceCheckpoint(int status,const void* instance,cons
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_SCENE_HOST_TEST)
+extern "C" int GalaxyGameSceneCheckpoint(int status,const void* instance,const void* controller,U32 ownedCount){
+    const auto now=galaxy360::arena::stats();
+    if(status||!entry_checkpoint_seen||!sequence_checkpoint_seen||scene_checkpoint_seen||!instance||!controller||ownedCount!=7||
+       now.regions!=entry_before.regions+3||
+       now.reserved!=entry_before.reserved+3*galaxy360::arena::span_bytes||
+       now.committed!=entry_before.committed+2*1024*1024||
+       now.failures!=entry_before.failures)return fail("GameSystem actual scene controller graph",43);
+    scene_checkpoint_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_SCENE defaults=1 owned=7 intermission_step=1 placement_copy=1 request_guard=1 committed_delta=2097152");
+#else
+    std::puts("GALAXY_GAME_SCENE defaults=1 owned=7 intermission_step=1 placement_copy=1 request_guard=1 committed_delta=2097152");
+#endif
+    return 0;
+}
+#endif
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean) __attribute__((noreturn));
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     const auto after=galaxy360::arena::stats();
@@ -381,13 +401,22 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
 #if defined(GALAXY_NATIVE_GAME_SEQUENCE_HOST_TEST)
     if(!sequence_checkpoint_seen)status=42;
 #endif
+#if defined(GALAXY_NATIVE_GAME_SCENE_HOST_TEST)
+    if(!scene_checkpoint_seen)status=44;
+#endif
     if(status||!host_clean||!entry_checkpoint_seen||!clean||
        after.regions!=entry_before.regions||after.reserved!=entry_before.reserved||
        after.committed!=entry_before.committed||after.failures!=entry_before.failures){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
-#if defined(GALAXY_NATIVE_GAME_SEQUENCE_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_SCENE_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_SCENE PASS: original Frame defaults, scene controller graph, first nerve, request guard, reverse cleanup; before messages");
+#else
+    std::puts("GALAXY_NATIVE_GAME_SCENE_HOST PASS: original Frame defaults, scene controller graph, first nerve, request guard, reverse cleanup; before messages");
+#endif
+#elif defined(GALAXY_NATIVE_GAME_SEQUENCE_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_SEQUENCE PASS: original spine/sequence constructors, 33 owned allocations, real save/story nerve steps, temporary state, reverse cleanup; before frame/scene/audio");
 #else
