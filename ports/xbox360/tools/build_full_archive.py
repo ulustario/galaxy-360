@@ -76,10 +76,14 @@ def main():
     parser.add_argument("--native-game-boot-start",action="store_true",help="original Boot start and waiting tick")
     parser.add_argument("--native-game-system-fonts",action="store_true",help="original first Archive font instruction")
     parser.add_argument("--native-game-system-particle",action="store_true",help="original ParticleResourceHolder prefix")
+    parser.add_argument("--native-game-system-message",action="store_true",help="original separate game message archive prefix")
+    parser.add_argument("--native-game-system-pointer",action="store_true",help="original StarPointer constructor graph")
     parser.add_argument("--native-game-boot-scene",action="store_true",help="Original BootScene ready owner graph and stock teardown")
     parser.add_argument("--native-game-audio-nerve",action="store_true",help="Original InitializeAudio and InitializeBootScene nerves without scene load")
     parser.add_argument("--native-game-audio-init",action="store_true",help="Original complete audio graph, silent clock/reset/join diagnostic")
     parser.add_argument("--native-game-audio-meta", action="store_true", help="Original speaker and ME/chord audio archive metadata without clock")
+    parser.add_argument("--native-nbti-plain", action="store_true", help="Actual standalone ResourceHolder NBTI texture ownership")
+    parser.add_argument("--pointer-profiles-pure", action="store_true", help="Independent bounded pointer layout animation endian profiles")
     parser.add_argument("--native-tpl-holder", action="store_true", help="Actual AssetStore LayoutHolder and Material bounded texture ownership")
     parser.add_argument("--native-nlan-plain", action="store_true", help="Actual cooker-generated bounded pane NLAN animation")
     parser.add_argument("--native-nlyt-picture", action="store_true", help="Actual cooker-generated bounded Picture layout and material metadata")
@@ -90,6 +94,10 @@ def main():
     parser.add_argument("--picture-pack", type=pathlib.Path, help="Try original J2D sampled capture GPU with verified native pack")
     parser.add_argument("--compiler-launcher", default="", help="Optional verified local C/C++ cache launcher; empty means direct compiler")
     a = parser.parse_args()
+    if a.native_nbti_plain and not a.native_tpl_holder:
+        parser.error("--native-nbti-plain requires --native-tpl-holder")
+    if a.pointer_profiles_pure and (not a.native_nbti_plain or not a.native_nlan_plain):
+        parser.error("--pointer-profiles-pure requires --native-nbti-plain and --native-nlan-plain")
     if a.native_nlan_plain and not a.native_nlyt_picture:
         parser.error("--native-nlan-plain requires --native-nlyt-picture")
     if a.nlyt_draw_pack and not a.native_nlyt_picture:
@@ -130,6 +138,10 @@ def main():
         parser.error("--native-game-system-fonts requires --native-game-boot-start")
     if a.native_game_system_particle and not a.native_game_system_fonts:
         parser.error("--native-game-system-particle requires --native-game-system-fonts")
+    if a.native_game_system_message and not a.native_game_system_particle:
+        parser.error("--native-game-system-message requires --native-game-system-particle")
+    if a.native_game_system_pointer and not(a.native_game_system_message and a.pointer_profiles_pure):
+        parser.error("--native-game-system-pointer requires game messages and independently validated pointer profiles")
     if a.native_game_boot_scene and not a.native_game_audio_nerve:
         parser.error("--native-game-boot-scene requires --native-game-audio-nerve")
     if a.native_game_audio_nerve and not a.native_game_audio_init:
@@ -242,13 +254,26 @@ def main():
         run(sys.executable, ROOT/"scripts/stage_game_system_fonts_probe_x360.py","--tree",source)
     if a.native_game_system_particle:
         run(sys.executable, ROOT/"scripts/stage_game_system_particle_probe_x360.py","--tree",source,"--header",ROOT/"ports/xbox360/particle_data/particle_empty.hpp")
+    if a.native_game_system_message:
+        run(sys.executable, ROOT/"scripts/stage_game_system_message_probe_x360.py","--tree",source)
     if a.native_nlyt_picture:
         run(sys.executable, ROOT/"scripts/stage_nlyt_picture_x360.py", "--tree",source,
             "--header",ROOT/"ports/xbox360/nlyt_picture/nlyt_picture.hpp")
     if a.native_nlan_plain:
         run(sys.executable, ROOT/"scripts/stage_nlan_plain_x360.py", "--tree",source,
             "--header",ROOT/"ports/xbox360/nlan/nlan_plain.hpp")
-    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False,glyph_pack="",game_sequence=False,game_scene=False,frame_pass=False,game_message=False,picture_pack="",game_controls=False,layout_plain=False,game_error=False,tpl_plain=False,tpl_holder=False,game_sound=False,nsnd_pure=False,nlyt_picture=False,game_audio_meta=False,audio_meta_pure=False,game_audio_init=False,nlyt_draw_pack="",game_audio_nerve=False,game_boot_scene=False,nlan_plain=False,game_boot_start=False,game_system_fonts=False,game_system_particle=False,particle_pure=False,boot_frame_gpu=False):
+    if a.native_nbti_plain:
+        nbti=ROOT/"ports/xbox360/nbti"
+        run(sys.executable,ROOT/"scripts/stage_resource_holder_nbti_x360.py","--tree",source,"--header",nbti/"nbti_plain.hpp")
+        run(sys.executable,nbti/"oracle.py","--fixture",nbti/"fixture.hex","--out-dir",build)
+        run(sys.executable,nbti/"generate_store.py","--nbti",build/"synthetic.nbti","--out-dir",build)
+    if a.pointer_profiles_pure:
+        pointers=ROOT/"ports/xbox360/pointer_profiles"
+        run(sys.executable,pointers/"oracle.py","--fixture-dir",pointers,"--blur",build/"synthetic.nbti","--out-dir",build)
+    if a.native_game_system_pointer:
+        run(sys.executable,ROOT/"scripts/stage_layout_manager_pointer_x360.py","--tree",source)
+        run(sys.executable,ROOT/"scripts/stage_game_system_pointer_probe_x360.py","--tree",source,"--fixture-header",build/"pointer_fixture.hpp")
+    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False,glyph_pack="",game_sequence=False,game_scene=False,frame_pass=False,game_message=False,picture_pack="",game_controls=False,layout_plain=False,game_error=False,tpl_plain=False,tpl_holder=False,game_sound=False,nsnd_pure=False,nlyt_picture=False,game_audio_meta=False,audio_meta_pure=False,game_audio_init=False,nlyt_draw_pack="",game_audio_nerve=False,game_boot_scene=False,nlan_plain=False,game_boot_start=False,game_system_fonts=False,game_system_particle=False,particle_pure=False,boot_frame_gpu=False,game_system_message=False,game_system_pointer=False,nbti_plain=False,pointer_profiles_pure=False):
         run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
         f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", "-DGALAXY_X360_BOOT_DIAGNOSTIC_ARENA=ON", f"-DV4X_ROOT={a.v4x.resolve()}",
         f"-DCMAKE_TOOLCHAIN_FILE={a.xsdk.resolve()/'cmake/xsdk.cmake'}",
@@ -276,6 +301,8 @@ def main():
         f"-DGALAXY_NATIVE_LAYOUT_PLAIN_GATE={'ON' if layout_plain else 'OFF'}",
         f"-DGALAXY_NATIVE_NLAN_PLAIN_GATE={'ON' if nlan_plain else 'OFF'}",
         f"-DGALAXY_NATIVE_TPL_PLAIN_GATE={'ON' if tpl_plain else 'OFF'}",
+        f"-DGALAXY_NATIVE_NBTI_PLAIN_GATE={'ON' if nbti_plain else 'OFF'}",
+        f"-DGALAXY_POINTER_PROFILES_PURE_GATE={'ON' if pointer_profiles_pure else 'OFF'}",
         f"-DGALAXY_NATIVE_TPL_HOLDER_GATE={'ON' if tpl_holder else 'OFF'}",
         f"-DGALAXY_NATIVE_NLYT_PICTURE_GATE={'ON' if nlyt_picture else 'OFF'}",
         f"-DGALAXY_GAME_ERROR_WATCHER_ARCHIVE_TEST={'ON' if a.native_game_error_watcher else 'OFF'}",
@@ -291,6 +318,9 @@ def main():
         f"-DGALAXY_BOOT_FRAME_GPU_GATE={'ON' if boot_frame_gpu else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_SYSTEM_FONTS_GATE={'ON' if game_system_fonts else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_SYSTEM_PARTICLE_GATE={'ON' if game_system_particle else 'OFF'}",
+        f"-DGALAXY_NATIVE_GAME_SYSTEM_MESSAGE_GATE={'ON' if game_system_message else 'OFF'}",
+        f"-DGALAXY_NATIVE_GAME_SYSTEM_POINTER_GATE={'ON' if game_system_pointer else 'OFF'}",
+        f"-DGALAXY_GAME_SYSTEM_POINTER_ARCHIVE_TEST={'ON' if a.native_game_system_pointer else 'OFF'}",
         f"-DGALAXY_GAME_SYSTEM_PARTICLE_ARCHIVE_TEST={'ON' if a.native_game_system_particle else 'OFF'}",
         f"-DGALAXY_PARTICLE_EMPTY_PURE_GATE={'ON' if particle_pure else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_BOOT_SCENE_GATE={'ON' if game_boot_scene else 'OFF'}",
@@ -356,7 +386,7 @@ def main():
                 raise ValueError(f"{target}: missing XEX2")
         # Simboli e istruzioni reali dei due ingressi per confrontare il
         # controllo debole al link PPC; non copiare il binario ELF intero.
-        if gate in ("native-game-entry","native-game-init-prefix","native-game-archive-holder","native-game-nfnt-holder","native-game-sequence","native-game-scene","native-game-message","native-game-controls","native-game-error-watcher","native-game-sound-table","native-game-audio-meta","native-game-audio-init","native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle"):
+        if gate in ("native-game-entry","native-game-init-prefix","native-game-archive-holder","native-game-nfnt-holder","native-game-sequence","native-game-scene","native-game-message","native-game-controls","native-game-error-watcher","native-game-sound-table","native-game-audio-meta","native-game-audio-init","native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle","native-game-system-message","native-game-system-pointer"):
             elf=pathlib.Path((build/(target+".elf-path.txt")).read_text().strip())
             if not elf.is_file() or elf.open("rb").read(4)!=b"\x7fELF":
                 raise ValueError(f"{target}: missing linked ELF for entry diagnostics")
@@ -370,7 +400,7 @@ def main():
                 raise ValueError(f"{target}: missing .text for weak hook audit")
             text_size,text_base=(int(v,16) for v in text_section.groups())
             disassembly=[]
-            for symbol in ("nebula_game_run","nebula_game_main","_ZN10GameSystem4initEv","GalaxyGameInitCheckpoint","GalaxyGameArchiveCheckpoint","GalaxyGameFontCheckpoint","GalaxyGameSequenceCheckpoint","GalaxyGameSceneCheckpoint","GalaxyGameMessageCheckpoint","GalaxyGameControlsCheckpoint","GalaxyGameErrorWatcherCheckpoint","GalaxyGameSoundTableCheckpoint","GalaxyGameAudioMetaCheckpoint","GalaxyGameAudioInitCheckpoint","GalaxyGameAudioNerveCheckpoint","GalaxyGameBootSceneCheckpoint","GalaxyGameBootStartCheckpoint","GalaxyGameSystemFontsCheckpoint","GalaxyGameSystemParticleCheckpoint"):
+            for symbol in ("nebula_game_run","nebula_game_main","_ZN10GameSystem4initEv","GalaxyGameInitCheckpoint","GalaxyGameArchiveCheckpoint","GalaxyGameFontCheckpoint","GalaxyGameSequenceCheckpoint","GalaxyGameSceneCheckpoint","GalaxyGameMessageCheckpoint","GalaxyGameControlsCheckpoint","GalaxyGameErrorWatcherCheckpoint","GalaxyGameSoundTableCheckpoint","GalaxyGameAudioMetaCheckpoint","GalaxyGameAudioInitCheckpoint","GalaxyGameAudioNerveCheckpoint","GalaxyGameBootSceneCheckpoint","GalaxyGameBootStartCheckpoint","GalaxyGameSystemFontsCheckpoint","GalaxyGameSystemParticleCheckpoint","GalaxyGameSystemMessageCheckpoint","GalaxyGameSystemPointerCheckpoint"):
                 body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf)
                 disassembly.append(body)
                 if symbol in ("nebula_game_main","_ZN10GameSystem4initEv"):
@@ -379,7 +409,7 @@ def main():
                     for address,name in re.findall(r"\bb(?:l)?\s+([0-9a-fA-F]+)\s+<([^>]+)>",body):
                         if not text_base<=int(address,16)<text_base+text_size or name.startswith("GalaxyGame"):
                             raise ValueError(f"{target}: direct weak/out-of-text call {symbol} -> {address} {name}")
-            if gate in ("native-game-message","native-game-controls","native-game-error-watcher","native-game-sound-table","native-game-audio-meta","native-game-audio-init","native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle"):
+            if gate in ("native-game-message","native-game-controls","native-game-error-watcher","native-game-sound-table","native-game-audio-meta","native-game-audio-init","native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle","native-game-system-message","native-game-system-pointer"):
                 for symbol in ("_ZN19GameSystemObjHolder4initEv","_ZN19GameSystemObjHolder19initMessageResourceEv",
                                "_ZN11MessageDataC1EPKc","_ZNK23MessageEditorMessageTag12getTagLengthEv",
                                "_ZN13MessageSystem22getSystemMessageDirectEP15TalkMessageInfoPKc"):
@@ -392,7 +422,7 @@ def main():
                         if symbol!="_ZN11MessageDataC1EPKc" or f"<{alias}>:" not in body:
                             raise ValueError(f"{target}: missing original message symbol {symbol}")
                     disassembly.append(body)
-            if gate in ("native-game-controls","native-game-error-watcher","native-game-sound-table","native-game-audio-meta","native-game-audio-init","native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle"):
+            if gate in ("native-game-controls","native-game-error-watcher","native-game-sound-table","native-game-audio-meta","native-game-audio-init","native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle","native-game-system-message","native-game-system-pointer"):
                 for symbol in ("_ZN12PlayerInputs6updateEv","_ZN17PlayerInputReader4readEi",
                                "_ZN11GameTexture12createTargetEff","_ZN21CaptureScreenDirector20requestCaptureTimingEPKc",
                                "_ZN15ScreenPreserver8activateEv"):
@@ -400,7 +430,7 @@ def main():
                     if f"<{symbol}>:" not in body:
                         raise ValueError(f"{target}: missing original controls symbol {symbol}")
                     disassembly.append(body)
-            if gate in ("native-game-error-watcher","native-game-sound-table","native-game-audio-meta","native-game-audio-init","native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle"):
+            if gate in ("native-game-error-watcher","native-game-sound-table","native-game-audio-meta","native-game-audio-init","native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle","native-game-system-message","native-game-system-pointer"):
                 for symbol,alias in (("_ZN22GameSystemErrorWatcherC1Ev","_ZN22GameSystemErrorWatcherC2Ev"),
                                      ("_ZN18ErrorMessageWindow4initERK9TableIter",None),
                                      ("_ZN13LayoutManager7initArcEPKcS1_",None),
@@ -416,7 +446,7 @@ def main():
                         if f"<{alias}>:" not in body:
                             raise ValueError(f"{target}: missing original final init constructor {symbol}")
                     disassembly.append(body)
-            if gate in ("native-game-sound-table","native-game-audio-meta","native-game-audio-init","native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle"):
+            if gate in ("native-game-sound-table","native-game-audio-meta","native-game-audio-init","native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle","native-game-system-message","native-game-system-pointer"):
                 for symbol in ("_ZN11SoundSystem6createEP11NebulaArenaf","_ZN11SoundEngine6createEP11NebulaArena",
                                "_ZN12SoundArchive4loadEPKc","_ZNK10SoundTable7getDataE7SoundID",
                                "_ZNK14SoundNameTable7getNameE7SoundID","_ZNK21AudSoundNameConverter10getSoundIDEPKc"):
@@ -432,7 +462,7 @@ def main():
                     if f"<{symbol}>:" not in body:
                         raise ValueError(f"{target}: missing original audio metadata symbol {symbol}")
                     disassembly.append(body)
-            if gate in ("native-game-audio-init","native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle"):
+            if gate in ("native-game-audio-init","native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle","native-game-system-message","native-game-system-pointer"):
                 for symbol in ("_ZN16AudSystemWrapper17createAudioSystemEv","_Z15AudNewAudSystemP11NebulaArenaP11AssetFolderS2_S2_S2_",
                                "_ZN9AudSystem13setMeResourceEP11AssetFoldertt","_ZN16AudSystemWrapper12prepareResetEv",
                                "_ZN16AudSystemWrapper12requestResetEb","_ZN16AudSystemWrapper11isResetDoneEv","_ZN11SoundEngine9resetStepEv",
@@ -441,7 +471,7 @@ def main():
                     if f"<{symbol}>:" not in body:
                         raise ValueError(f"{target}: missing original full audio init symbol {symbol}")
                     disassembly.append(body)
-            if gate in ("native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle"):
+            if gate in ("native-game-audio-nerve","native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle","native-game-system-message","native-game-system-pointer"):
                 for symbol in ("_ZN10GameSystem18exeInitializeAudioEv","_ZN10GameSystem22exeInitializeBootSceneEv",
                                "_ZN10GameSystem21updateSceneControllerEv","_ZN19GameSystemObjHolder17createAudioSystemEv",
                                "_ZN20GameSequenceProgress18requestChangeSceneE9SceneKind",
@@ -450,7 +480,7 @@ def main():
                     if f"<{symbol}>:" not in body:
                         raise ValueError(f"{target}: missing original boot request symbol {symbol}")
                     disassembly.append(body)
-            if gate in ("native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle"):
+            if gate in ("native-game-boot-scene","native-game-boot-start","native-game-system-fonts","native-game-system-particle","native-game-system-message","native-game-system-pointer"):
                 for symbol in ("_ZN25GameSystemSceneController26checkRequestAndChangeSceneEv",
                                "_ZN25GameSystemSceneController15initializeSceneEv","_ZN9BootScene4initEv",
                                "_ZN5Scene23initNameObjListExecutorEv","_ZN5Scene18initSceneObjHolderEv",
@@ -459,7 +489,7 @@ def main():
                     if f"<{symbol}>:" not in body:
                         raise ValueError(f"{target}: missing original BootScene ownership symbol {symbol}")
                     disassembly.append(body)
-            if gate in ("native-game-boot-start","native-game-system-fonts","native-game-system-particle"):
+            if gate in ("native-game-boot-start","native-game-system-fonts","native-game-system-particle","native-game-system-message","native-game-system-pointer"):
                 for symbol in ("_ZN20GameSequenceProgress10exeBootingEv","_ZN20GameSequenceProgress7exeBootEv",
                                "_ZN10GameSystem24startToLoadSystemArchiveEv","_ZN25GameSystemSceneController10startSceneEv",
                                "_ZN9BootScene28exeWaitReadDoneSystemArchiveEv","_ZN9BootScene6updateEv","GalaxyGameBootStartCheckpoint"):
@@ -467,14 +497,14 @@ def main():
                     if f"<{symbol}>:" not in body:
                         raise ValueError(f"{target}: missing original Boot start symbol {symbol}")
                     disassembly.append(body)
-            if gate in ("native-game-system-fonts","native-game-system-particle"):
+            if gate in ("native-game-system-fonts","native-game-system-particle","native-game-system-message","native-game-system-pointer"):
                 for symbol in ("_ZN10GameSystem28initAfterSystemArchiveLoadedEv",
                                "_ZN20GameSystemFontHolder18createFontFromFileEv","GalaxyGameSystemFontsCheckpoint"):
                     body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf)
                     if f"<{symbol}>:" not in body:
                         raise ValueError(f"{target}: missing original SystemArchive font symbol {symbol}")
                     disassembly.append(body)
-            if gate == "native-game-system-particle":
+            if gate in ("native-game-system-particle","native-game-system-message","native-game-system-pointer"):
                 for symbol,alias in (("_ZN19GameSystemObjHolder28initAfterSystemArchiveLoadedEv",None),
                                      ("_ZN22ParticleResourceHolderC1EPKc","_ZN22ParticleResourceHolderC2EPKc"),
                                      ("_ZN17ParticleResourcesC1EPKvP11NebulaArena","_ZN17ParticleResourcesC2EPKvP11NebulaArena"),
@@ -484,6 +514,18 @@ def main():
                         if not alias:raise ValueError(f"{target}: missing original particle prefix symbol {symbol}")
                         body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={alias}",elf)
                         if f"<{alias}>:" not in body:raise ValueError(f"{target}: missing original particle constructor {symbol}")
+                    disassembly.append(body)
+            if gate in ("native-game-system-message","native-game-system-pointer"):
+                for symbol in ("_ZN13MessageHolder12initGameDataEv","GalaxyGameSystemMessageCheckpoint"):
+                    body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf)
+                    if f"<{symbol}>:" not in body:raise ValueError(f"{target}: missing original game message symbol {symbol}")
+                    disassembly.append(body)
+            if gate == "native-game-system-pointer":
+                for symbol in ("_ZN19StarPointerDirector12createLayoutEv","_ZN17StarPointerLayout12initWithPortEi",
+                               "_ZN17StarPointerNumber17startAnimPositionEj","_ZN13LayoutManager7initArcEPKcS1_",
+                               "_ZN14ResourceHolder23createAndRegisterObjectERKN11AssetFolder4ItemE","GalaxyGameSystemPointerCheckpoint"):
+                    body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf)
+                    if f"<{symbol}>:" not in body:raise ValueError(f"{target}: missing original pointer symbol {symbol}")
                     disassembly.append(body)
             print(f"GALAXY_ENTRY_WEAK_LINK PASS: {target}, typed indirect hooks, no direct GalaxyGame or out-of-text calls",flush=True)
             (build/(gate+"-disasm.txt")).write_text("\n".join(disassembly))
@@ -615,6 +657,33 @@ def main():
             (build/"native-game-tpl-holder-symbols.txt").write_text("\n".join(line for line in syms.splitlines() if line.split() and line.split()[-1] in required)+"\n")
             (build/"native-game-tpl-holder-disasm.txt").write_text("\n".join(bodies))
             print("GALAXY_TPL_HOLDER_NATIVE_LINK PASS actual AssetStore AssetFolder prepared holder and original Material and TexMap",flush=True)
+        if gate == "native-nbti-plain":
+            elf=pathlib.Path((build/(target+".elf-path.txt")).read_text().strip())
+            if not elf.is_file() or elf.open("rb").read(6)!=b"\x7fELF\x01\x02":
+                raise ValueError(f"{target}: missing linked PPC32 BE ELF")
+            syms=output(toolbin/"powerpc-xsdk-elf-nm","-n",elf)
+            defined={line.split()[-1] for line in syms.splitlines() if re.fullmatch(r"[0-9a-fA-F]+ [tTwW] \S+",line)}
+            required=("_ZN11AssetFolder5mountEPKcP11NebulaArena",
+                "_ZN14ResourceHolder23createAndRegisterObjectERKN11AssetFolder4ItemE",
+                "_ZN11GameTexture3setEPK7ResTIMG","_ZN13RenderTexture4idOfEPKv",
+                "_ZN11NebulaArena7destroyEPS_","main")
+            store_symbols=[x for x in defined if re.fullmatch(r"_ZN6galaxy6assets10AssetStore4loadEPKh[jmy]",x)]
+            if any(name not in defined for name in required) or len(store_symbols)!=1:
+                raise ValueError(f"{target}: missing original resource, texture or store site")
+            required=(*required,*store_symbols)
+            bodies=[]
+            for symbol in required:
+                body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf)
+                if f"<{symbol}>:" not in body:
+                    raise ValueError(f"{target}: missing actual disassembly of {symbol}")
+                bodies.append(body)
+            main=bodies[required.index("main")]
+            for symbol in (required[0],required[3],required[4],store_symbols[0]):
+                if not re.search(r"\bbl\s+[0-9a-fA-F]+\s+<"+symbol+r">",main):
+                    raise ValueError(f"{target}: original main call to {symbol} missing")
+            (build/"native-game-nbti-symbols.txt").write_text("\n".join(line for line in syms.splitlines() if line.split() and line.split()[-1] in required)+"\n")
+            (build/"native-game-nbti-disasm.txt").write_text("\n".join(bodies))
+            print("GALAXY_NBTI_NATIVE_LINK PASS original ResourceHolder GameTexture RenderTexture AssetFolder and AssetStore",flush=True)
         if gate == "native-nlyt-picture":
             elf=pathlib.Path((build/(target+".elf-path.txt")).read_text().strip())
             if not elf.is_file() or elf.open("rb").read(6)!=b"\x7fELF\x01\x02":
@@ -1088,6 +1157,78 @@ def main():
                  "GALAXY_GAME_SYSTEM_PARTICLE nptc=32 resources=0 textures=0 tables=2 native_copy=1 missing_lookup=1 archive_complete=0",
                  "GALAXY_NATIVE_GAME_SYSTEM_PARTICLE PASS"])
         attempt("native-game-system-particle",game_system_particle_gate)
+    if a.native_game_system_message:
+        def game_system_message_gate():
+            if not host_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
+            if not positive_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_positive_probe_x360.py", "--tree", source)
+            run(sys.executable, ROOT/"scripts/stage_host_audio_clock_probe_x360.py","--tree",source)
+            configure(host=True,positive=True,game_entry=True,game_init=True,game_archive=True,game_font=True,game_sequence=True,game_scene=True,game_message=True,game_controls=True,game_error=True,game_sound=True,game_audio_init=True,game_audio_nerve=True,game_boot_scene=True,game_boot_start=True,game_system_fonts=True,game_system_particle=True,game_system_message=True)
+            build_gate("native-game-system-message","galaxy_native_game_system_message_test",
+                ["GALAXY_GAME_NFNT_HOLDER bytes=2208 glyphs=2 pages=2 sheet=16x8 raw_unchanged=1 second_copy=1 truncated_rejected=1 committed_delta=2097152",
+                 "GALAXY_GAME_SEQUENCE spine=1 director=1 owned=33 save_uninitialized=1 story_step=1 registry=2 temp_counter=1 committed_delta=2097152",
+                 "GALAXY_GAME_SCENE defaults=1 owned=7 intermission_step=1 placement_copy=1 request_guard=1 committed_delta=2097152",
+                 "GALAXY_GAME_MESSAGE nmsg=160 ntbl=192 records=2 tag=1 nodes=3 signed_float=1 raw_unchanged=1 second_copy=1 speaker_arena=1 layout_holder=1 committed_delta=2097152",
+                 "GALAXY_GAME_CONTROLS owned=34 pads=2 neutral=1 reset=1 pointers=2 target=640x456 capture_priority=1 no_copy=1 committed_delta=2097152",
+                 "GALAXY_LAYOUTMANAGER_PLAIN bytes=632 panes=5 groups=2",
+                 "GALAXY_GAME_ERROR_WATCHER layout=632 panes=5 groups=2 hidden=1 no_warning_tick=1 restart_idle=1 home_deferred=1 audio_pending=1 raw_unchanged=1 committed_delta=2097152",
+                 "GALAXY_GAME_SOUND_TABLE bytes=312 sections=3 groups=3 items=5 names=3 owned_copy=1 voices=4096 clock=0 raw_unchanged=1 sound_arena=1",
+                 "GALAXY_AUDIO_CLOCK_JOIN PASS rate=400 start=1 stop=1 joined=1 no_tail=1",
+                 "GALAXY_GAME_AUDIO_INIT create=1 clock_start=1 reset=1 clock_stop=1 join=1 voices_used=0 zero_notes=1 owned_graph=1",
+                 "GALAXY_NATIVE_GAME_AUDIO_INIT PASS",
+                 "GALAXY_GAME_AUDIO_NERVE init_tick=1 boot_tick=1 save_ticks=2 progress_ticks=2 request=Boot scene_created=0",
+                 "GALAXY_GAME_BOOT_SCENE ready=1 objects=5 scene_arena=1 files_arena=1 teardown=1 system_archive=0 title=0",
+                 "GALAXY_NATIVE_GAME_BOOT_SCENE PASS",
+                 "GALAXY_GAME_BOOT_START progress=Boot controller=Normal wait_tick=1 archive_requested=1 archive_loaded=0 title=0",
+                 "GALAXY_NATIVE_GAME_BOOT_START PASS",
+                 "GALAXY_GAME_SYSTEM_FONTS real=5 bytes_each=2208 distinct=5 native_copy=1 embedded_retired=1 archive_complete=0",
+                 "GALAXY_NATIVE_GAME_SYSTEM_FONTS PASS",
+                 "GALAXY_GAME_SYSTEM_PARTICLE nptc=32 resources=0 textures=0 tables=2 native_copy=1 missing_lookup=1 archive_complete=0",
+                 "GALAXY_NATIVE_GAME_SYSTEM_PARTICLE PASS",
+                 "GALAXY_GAME_SYSTEM_MESSAGE nmsg=160 ntbl=192 records=2 game_lookup=1 layout_lookup=1 system_separate=1 scene_deferred=1 native_copy=1 archive_complete=0",
+                 "GALAXY_NATIVE_GAME_SYSTEM_MESSAGE PASS"])
+        attempt("native-game-system-message",game_system_message_gate)
+    if a.native_game_system_pointer:
+        def game_system_pointer_gate():
+            if not host_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
+            if not positive_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_positive_probe_x360.py", "--tree", source)
+            run(sys.executable, ROOT/"scripts/stage_host_audio_clock_probe_x360.py","--tree",source)
+            configure(host=True,positive=True,game_entry=True,game_init=True,game_archive=True,game_font=True,game_sequence=True,game_scene=True,game_message=True,game_controls=True,game_error=True,game_sound=True,game_audio_init=True,game_audio_nerve=True,game_boot_scene=True,game_boot_start=True,game_system_fonts=True,game_system_particle=True,game_system_message=True,game_system_pointer=True)
+            build_gate("native-game-system-pointer","galaxy_native_game_system_pointer_test",
+                ["GALAXY_GAME_NFNT_HOLDER bytes=2208 glyphs=2 pages=2 sheet=16x8 raw_unchanged=1 second_copy=1 truncated_rejected=1 committed_delta=2097152",
+                 "GALAXY_GAME_SEQUENCE spine=1 director=1 owned=33 save_uninitialized=1 story_step=1 registry=2 temp_counter=1 committed_delta=2097152",
+                 "GALAXY_GAME_SCENE defaults=1 owned=7 intermission_step=1 placement_copy=1 request_guard=1 committed_delta=2097152",
+                 "GALAXY_GAME_MESSAGE nmsg=160 ntbl=192 records=2 tag=1 nodes=3 signed_float=1 raw_unchanged=1 second_copy=1 speaker_arena=1 layout_holder=1 committed_delta=2097152",
+                 "GALAXY_GAME_CONTROLS owned=34 pads=2 neutral=1 reset=1 pointers=2 target=640x456 capture_priority=1 no_copy=1 committed_delta=2097152",
+                 "GALAXY_LAYOUTMANAGER_PLAIN bytes=632 panes=5 groups=2",
+                 "GALAXY_GAME_ERROR_WATCHER layout=632 panes=5 groups=2 hidden=1 no_warning_tick=1 restart_idle=1 home_deferred=1 audio_pending=1 raw_unchanged=1 committed_delta=2097152",
+                 "GALAXY_GAME_SOUND_TABLE bytes=312 sections=3 groups=3 items=5 names=3 owned_copy=1 voices=4096 clock=0 raw_unchanged=1 sound_arena=1",
+                 "GALAXY_AUDIO_CLOCK_JOIN PASS rate=400 start=1 stop=1 joined=1 no_tail=1",
+                 "GALAXY_GAME_AUDIO_INIT create=1 clock_start=1 reset=1 clock_stop=1 join=1 voices_used=0 zero_notes=1 owned_graph=1",
+                 "GALAXY_NATIVE_GAME_AUDIO_INIT PASS",
+                 "GALAXY_GAME_AUDIO_NERVE init_tick=1 boot_tick=1 save_ticks=2 progress_ticks=2 request=Boot scene_created=0",
+                 "GALAXY_GAME_BOOT_SCENE ready=1 objects=5 scene_arena=1 files_arena=1 teardown=1 system_archive=0 title=0",
+                 "GALAXY_NATIVE_GAME_BOOT_SCENE PASS",
+                 "GALAXY_GAME_BOOT_START progress=Boot controller=Normal wait_tick=1 archive_requested=1 archive_loaded=0 title=0",
+                 "GALAXY_NATIVE_GAME_BOOT_START PASS",
+                 "GALAXY_GAME_SYSTEM_FONTS real=5 bytes_each=2208 distinct=5 native_copy=1 embedded_retired=1 archive_complete=0",
+                 "GALAXY_NATIVE_GAME_SYSTEM_FONTS PASS",
+                 "GALAXY_GAME_SYSTEM_PARTICLE nptc=32 resources=0 textures=0 tables=2 native_copy=1 missing_lookup=1 archive_complete=0",
+                 "GALAXY_NATIVE_GAME_SYSTEM_PARTICLE PASS",
+                 "GALAXY_GAME_SYSTEM_MESSAGE nmsg=160 ntbl=192 records=2 game_lookup=1 layout_lookup=1 system_separate=1 scene_deferred=1 native_copy=1 archive_complete=0",
+                 "GALAXY_NATIVE_GAME_SYSTEM_MESSAGE PASS",
+                 "GALAXY_GAME_SYSTEM_POINTER construct=1 pointers=2 command=2 number=2 guidance=1 shared_blur=1 position=0_10 raw_exact=7 native_exact=3 cached=1 teardown=1 archive_complete=0",
+                 "GALAXY_LAYOUTMANAGER_POINTER profile=DPDPointer bytes=804 panes=7 groups=1 animations=0",
+                 "GALAXY_LAYOUTMANAGER_POINTER profile=DPDPointerSub bytes=640 panes=5 groups=1 animations=0",
+                 "GALAXY_LAYOUTMANAGER_POINTER profile=CommandStream bytes=612 panes=5 groups=0 animations=0",
+                 "GALAXY_LAYOUTMANAGER_POINTER profile=DPDPointerNumber bytes=308 panes=2 groups=0 animations=1",
+                 "GALAXY_LAYOUTMANAGER_POINTER profile=PointerGuidance bytes=692 panes=6 groups=0 animations=0",
+                 "GALAXY_LAYOUTMANAGER_POSITION bytes=128 frames=20 native_clone=1 owner=1",
+                 "GALAXY_NATIVE_GAME_SYSTEM_POINTER PASS"])
+        attempt("native-game-system-pointer",game_system_pointer_gate)
     if a.native_game_system_particle:
         def particle_pure_gate():
             part=ROOT/"ports/xbox360/particle_data";host_test=build/"particle-empty-host-test"
@@ -1246,6 +1387,26 @@ def main():
                  "GALAXY_BOOT_FRAME_GPU PASS original BootScene frame clear-draw-depth-show vertices=6 negative=3 fence_before_release=1"],
                 "ports/xbox360/material_bridge/boot_frame/test_boot_frame_gpu.ps1")
         attempt("native-boot-frame-gpu",boot_frame_gpu_gate)
+    if a.native_nbti_plain:
+        def nbti_gate():
+            nbti=ROOT/"ports/xbox360/nbti";host_test=build/"nbti-host-test"
+            run("g++","-std=c++17","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-pie","-no-pie","-g",
+                "-I",build,"-I",source/"native/petari/include",nbti/"test_nbti.cpp","-o",host_test)
+            run(host_test,env={**os.environ,"ASAN_OPTIONS":"detect_leaks=0"})
+            configure(tpl_holder=True,nbti_plain=True)
+            build_gate("native-nbti-plain","galaxy_native_nbti_plain_test",
+                ["GALAXY_NBTI_NATIVE PASS actual AssetStore AssetFolder ResourceHolder GameTexture RenderTexture image=1 registered=1 cached=1 freed=1 targets=0 raw_unchanged=1 reads=1 be_exact=1"])
+        attempt("native-nbti-plain",nbti_gate)
+    if a.pointer_profiles_pure:
+        def pointer_profiles_gate():
+            pointer=ROOT/"ports/xbox360/pointer_profiles";host_test=build/"pointer-profiles-host-test"
+            run("g++","-std=c++17","-Wall","-Wextra","-Werror","-fsanitize=address,undefined","-fno-pie","-no-pie","-g",
+                "-I",build,"-I",ROOT/"ports/xbox360/nlyt","-I",ROOT/"ports/xbox360/nlan",pointer/"test_profiles.cpp","-o",host_test)
+            run(host_test,env={**os.environ,"ASAN_OPTIONS":"detect_leaks=0"})
+            configure(pointer_profiles_pure=True)
+            build_gate("pointer-profiles-pure","galaxy_pointer_profiles_test",
+                ["GALAXY_POINTER_PROFILES_PURE PASS layouts=5 animation=1 independent_be=6"])
+        attempt("pointer-profiles-pure",pointer_profiles_gate)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         out.write("matrix="+json.dumps({"include":finished},separators=(",",":"))+"\n")
     return 1 if failed else 0

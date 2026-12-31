@@ -441,7 +441,7 @@ jobs:
           fi
           echo "enabled=true" >> "$GITHUB_OUTPUT"
           echo "launcher=$controls/launcher.sh" >> "$GITHUB_OUTPUT"
-      - name: Compila archivio completo Game1596 e trentacinque gate indipendenti
+      - name: Compila archivio completo Game1596 e trentanove gate indipendenti
         id: full_archive
         if: always() && steps.gates.outcome != 'skipped'
         shell: bash
@@ -453,7 +453,7 @@ jobs:
             --work "$RUNNER_TEMP/galaxy-full-archive" --xsdk "$RUNNER_TEMP/xsdk" --toolchain "$RUNNER_TEMP/xsdk-gcc" \
             --v4x "$RUNNER_TEMP/v4x" --output "$RUNNER_TEMP/galaxy-full-xex" \
             "--compiler-launcher=${{ steps.ccache-enable.outputs.launcher }}" \
-            --native-host --native-host-positive --native-game-entry --native-game-init --native-game-archive --native-game-font --native-game-sequence --native-game-scene --native-game-message --native-game-controls --native-layout-plain --native-game-error-watcher --native-tpl-plain --native-game-sound-table --native-tpl-holder --native-game-audio-meta --native-game-audio-init --native-game-audio-nerve --native-game-boot-scene --native-game-boot-start --native-boot-frame-gpu --boot-frame-xenia-viz-diagnostic --native-game-system-fonts --native-game-system-particle --native-nlyt-picture --native-nlan-plain --nlyt-draw-pack "$RUNNER_TEMP/galaxy-nlyt-draw-bundle" --material-pack "$RUNNER_TEMP/galaxy-material-bundle" --glyph-pack "$RUNNER_TEMP/galaxy-glyph-bundle" --picture-pack "$RUNNER_TEMP/galaxy-picture-bundle" \
+            --native-host --native-host-positive --native-game-entry --native-game-init --native-game-archive --native-game-font --native-game-sequence --native-game-scene --native-game-message --native-game-controls --native-layout-plain --native-game-error-watcher --native-tpl-plain --native-game-sound-table --native-tpl-holder --native-game-audio-meta --native-game-audio-init --native-game-audio-nerve --native-game-boot-scene --native-game-boot-start --native-boot-frame-gpu --boot-frame-xenia-viz-diagnostic --native-game-system-fonts --native-game-system-particle --native-game-system-message --native-game-system-pointer --native-nbti-plain --pointer-profiles-pure --native-nlyt-picture --native-nlan-plain --nlyt-draw-pack "$RUNNER_TEMP/galaxy-nlyt-draw-bundle" --material-pack "$RUNNER_TEMP/galaxy-material-bundle" --glyph-pack "$RUNNER_TEMP/galaxy-glyph-bundle" --picture-pack "$RUNNER_TEMP/galaxy-picture-bundle" \
             2>&1 | tee "$RUNNER_TEMP/galaxy-gate-logs/game-full.log"
           grep -Fq 'GALAXY_GAME_CRT_HOST PASS' "$RUNNER_TEMP/galaxy-gate-logs/game-full.log"
           grep -Fq 'GALAXY_FULL_GAME_PPC_COMPILE PASS' "$RUNNER_TEMP/galaxy-gate-logs/game-full.log"

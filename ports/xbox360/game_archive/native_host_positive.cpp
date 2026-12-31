@@ -28,6 +28,9 @@
 #if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
 #include "nsnd_fixture.hpp"
 #endif
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST
+#include "pointer_fixture.hpp"
+#endif
 #if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
 #include "audio_meta_fixture.hpp"
 #endif
@@ -81,6 +84,12 @@ bool boot_start_seen=false;
 bool system_fonts_seen=false;
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST
 bool system_particle_seen=false;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_MESSAGE_HOST_TEST
+bool system_message_seen=false;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST
+bool system_pointer_seen=false;
+#endif
+#endif
 #endif
 #endif
 #endif
@@ -183,6 +192,12 @@ bool make_pack(){
         ,{},{},{},{},{},{},{}
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST
         ,{},{},{},{},{}
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_MESSAGE_HOST_TEST
+        ,{},{},{},{}
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST
+        ,{},{},{},{},{},{},{},{},{},{},{},{},{},{}
+#endif
+#endif
 #endif
 #endif
 #endif
@@ -223,7 +238,15 @@ bool make_pack(){
 #if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_FONTS_HOST_TEST
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_MESSAGE_HOST_TEST
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST
+    static_assert(count==59);
+#else
+    static_assert(count==45);
+#endif
+#else
     static_assert(count==41);
+#endif
 #else
     static_assert(count==36);
 #endif
@@ -268,7 +291,18 @@ bool make_pack(){
     const char* fontPaths[]={"LayoutData/Font/MessageFont26.brfnt","LayoutData/Font/PictureFont.brfnt","LayoutData/Font/MenuFont64.brfnt","LayoutData/Font/NumberFont.brfnt","LayoutData/Font/CinemaFont26.brfnt"};
     for(unsigned i=0;i<5;++i)nodes[31+i]={fontNames[i],fontPaths[i],system_fonts_pos+i*font_size,font_size,0,0,0,0};
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST
+    namespace pf=galaxy::x360::pointer_fixture;
+    constexpr U64 pointer_layouts_pos=system_fonts_pos+system_fonts_size;
+    constexpr U64 dpd_pos=pointer_layouts_pos,dpd_sub_pos=dpd_pos+sizeof(pf::DPDPointer),
+        command_pos=dpd_sub_pos+sizeof(pf::DPDPointerSub),number_pos=command_pos+sizeof(pf::CommandStream),
+        position_pos=number_pos+sizeof(pf::DPDPointerNumber),guidance_pos=position_pos+sizeof(pf::Position),
+        pointer_layouts_end=guidance_pos+sizeof(pf::PointerGuidance),
+        pointer_layouts_size=pointer_layouts_end-pointer_layouts_pos;
+    constexpr U64 particle_pos=pointer_layouts_end,particle_size=32,particle_table_size=64;
+#else
     constexpr U64 particle_pos=system_fonts_pos+system_fonts_size,particle_size=32,particle_table_size=64;
+#endif
     constexpr U64 particle_names_pos=particle_pos+particle_size,particle_effects_pos=particle_names_pos+particle_table_size;
     constexpr U64 particle_total=particle_size+2*particle_table_size;
     nodes[0].size+=particle_total;
@@ -277,6 +311,33 @@ bool make_pack(){
     nodes[38]={"Particles.jpc","ParticleData/Effect/Particles.jpc",particle_pos,particle_size,0,0,0,0};
     nodes[39]={"ParticleNames.bcsv","ParticleData/Effect/ParticleNames.bcsv",particle_names_pos,particle_table_size,0,0,0,0};
     nodes[40]={"AutoEffectList.bcsv","ParticleData/Effect/AutoEffectList.bcsv",particle_effects_pos,particle_table_size,0,0,0,0};
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_MESSAGE_HOST_TEST
+    constexpr U64 game_msg_pos=particle_pos+particle_total,game_table_pos=game_msg_pos+message_size,game_msg_total=message_size+table_size;
+    nodes[0].size+=game_msg_total;
+    nodes[41]={"MessageData","MessageData",game_msg_pos,game_msg_total,0,1,0,0};
+    nodes[42]={"Message","MessageData/Message",game_msg_pos,game_msg_total,0,3,0,0};
+    nodes[43]={"Message.bmg","MessageData/Message/Message.bmg",game_msg_pos,message_size,0,0,0,0};
+    nodes[44]={"MessageId.tbl","MessageData/Message/MessageId.tbl",game_table_pos,table_size,0,0,0,0};
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST
+    constexpr U64 blur_pos=game_msg_pos+game_msg_total,blur_size=sizeof(pf::Blur);
+    nodes[0].size+=pointer_layouts_size+blur_size;
+    nodes[29].size+=pointer_layouts_size; // contiguous LayoutData root: fonts then pointer layouts
+    nodes[45]={"DPDPointer","LayoutData/DPDPointer",dpd_pos,sizeof(pf::DPDPointer),0,3,0,0};
+    nodes[46]={"DPDPointerSub","LayoutData/DPDPointerSub",dpd_sub_pos,sizeof(pf::DPDPointerSub),0,3,0,0};
+    nodes[47]={"CommandStream","LayoutData/CommandStream",command_pos,sizeof(pf::CommandStream),0,3,0,0};
+    nodes[48]={"DPDPointerNumber","LayoutData/DPDPointerNumber",number_pos,sizeof(pf::DPDPointerNumber)+sizeof(pf::Position),0,3,0,0};
+    nodes[49]={"PointerGuidance","LayoutData/PointerGuidance",guidance_pos,sizeof(pf::PointerGuidance),0,3,0,0};
+    nodes[50]={"DPDPointer.brlyt","LayoutData/DPDPointer/DPDPointer.brlyt",dpd_pos,sizeof(pf::DPDPointer),0,NEBULA_ASSET_KIND_LAYOUT<<8,0,0};
+    nodes[51]={"DPDPointerSub.brlyt","LayoutData/DPDPointerSub/DPDPointerSub.brlyt",dpd_sub_pos,sizeof(pf::DPDPointerSub),0,NEBULA_ASSET_KIND_LAYOUT<<8,0,0};
+    nodes[52]={"CommandStream.brlyt","LayoutData/CommandStream/CommandStream.brlyt",command_pos,sizeof(pf::CommandStream),0,NEBULA_ASSET_KIND_LAYOUT<<8,0,0};
+    nodes[53]={"DPDPointerNumber.brlyt","LayoutData/DPDPointerNumber/DPDPointerNumber.brlyt",number_pos,sizeof(pf::DPDPointerNumber),0,NEBULA_ASSET_KIND_LAYOUT<<8,0,0};
+    nodes[54]={"Position.brlan","LayoutData/DPDPointerNumber/Position.brlan",position_pos,sizeof(pf::Position),0,NEBULA_ASSET_KIND_LAYOUT_ANIMATION<<8,0,0};
+    nodes[55]={"PointerGuidance.brlyt","LayoutData/PointerGuidance/PointerGuidance.brlyt",guidance_pos,sizeof(pf::PointerGuidance),0,NEBULA_ASSET_KIND_LAYOUT<<8,0,0};
+    nodes[56]={"ObjectData","ObjectData",blur_pos,blur_size,0,1,0,0};
+    nodes[57]={"StarPointerBlur","ObjectData/StarPointerBlur",blur_pos,blur_size,0,3,0,0};
+    nodes[58]={"Blur.bti","ObjectData/StarPointerBlur/Blur.bti",blur_pos,blur_size,0,NEBULA_ASSET_KIND_TEXTURE<<8,0,0};
+#endif
+#endif
 #endif
 #endif
     // Ricostruzione breadth-first esatta dei record del vero NBSTORE.
@@ -303,7 +364,15 @@ bool make_pack(){
 #if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_FONTS_HOST_TEST
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_MESSAGE_HOST_TEST
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST
+    const U64 ix=blur_pos+blur_size;
+#else
+    const U64 ix=meta_end+system_fonts_size+particle_total+game_msg_total;
+#endif
+#else
     const U64 ix=meta_end+system_fonts_size+particle_total;
+#endif
 #else
     const U64 ix=meta_end+system_fonts_size;
 #endif
@@ -381,6 +450,24 @@ bool make_pack(){
         p32(raw+32,h);p32(raw+36,0xffffffffU);raw[40]=3;raw[41]=32;
     };
     tableEmpty(particle_names_pos,"name");tableEmpty(particle_effects_pos,"GroupName");
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_MESSAGE_HOST_TEST
+    // Separate invented game messages: same checked format, distinct ids/text/metadata.
+    auto gameMsg=galaxy::x360::cooked::fixture::messages(galaxy::x360::cooked::Order::Little);
+    auto gameTable=galaxy::x360::cooked::fixture::table(galaxy::x360::cooked::Order::Little);
+    std::memcpy(gameTable.data()+153,"Gamma",5);std::memcpy(gameTable.data()+159,"Zeta",4);
+    gameMsg[72]='G';gameMsg[88]='Z';gameMsg[52]=0x21;gameMsg[53]=0x43;gameMsg[64]=0x34;gameMsg[65]=0x12;
+    std::memcpy(bytes.data()+game_msg_pos,gameMsg.data(),gameMsg.size());
+    std::memcpy(bytes.data()+game_table_pos,gameTable.data(),gameTable.size());
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST
+    std::memcpy(bytes.data()+dpd_pos,pf::DPDPointer,sizeof(pf::DPDPointer));
+    std::memcpy(bytes.data()+dpd_sub_pos,pf::DPDPointerSub,sizeof(pf::DPDPointerSub));
+    std::memcpy(bytes.data()+command_pos,pf::CommandStream,sizeof(pf::CommandStream));
+    std::memcpy(bytes.data()+number_pos,pf::DPDPointerNumber,sizeof(pf::DPDPointerNumber));
+    std::memcpy(bytes.data()+position_pos,pf::Position,sizeof(pf::Position));
+    std::memcpy(bytes.data()+guidance_pos,pf::PointerGuidance,sizeof(pf::PointerGuidance));
+    std::memcpy(bytes.data()+blur_pos,pf::Blur,sizeof(pf::Blur));
+#endif
+#endif
 #endif
 #endif
 #endif
@@ -845,6 +932,37 @@ extern "C" int GalaxyGameSystemParticleCheckpoint(int status,const void* instanc
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_MESSAGE_HOST_TEST)
+extern "C" int GalaxyGameSystemMessageCheckpoint(int status,const void* instance){
+    const auto now=galaxy360::arena::stats();
+    if(status||!instance||system_message_seen||!system_particle_seen||!boot_scene_loaded||boot_scene_released||
+       now.regions!=entry_before.regions+7||now.reserved!=entry_before.reserved+7*galaxy360::arena::game_span_bytes||
+       now.failures!=entry_before.failures)
+        return fail("Original Game/Layout message initialization",67);
+    system_message_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_SYSTEM_MESSAGE nmsg=160 ntbl=192 records=2 game_lookup=1 layout_lookup=1 system_separate=1 scene_deferred=1 native_copy=1 archive_complete=0");
+#else
+    std::puts("GALAXY_GAME_SYSTEM_MESSAGE nmsg=160 ntbl=192 records=2 game_lookup=1 layout_lookup=1 system_separate=1 scene_deferred=1 native_copy=1 archive_complete=0");
+#endif
+    return 0;
+}
+#endif
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST)
+extern "C" int GalaxyGameSystemPointerCheckpoint(int status,const void* instance){
+    const auto now=galaxy360::arena::stats();
+    if(status||!instance||system_pointer_seen||!system_message_seen||!boot_scene_loaded||boot_scene_released||
+       now.regions!=entry_before.regions+7||now.reserved!=entry_before.reserved+7*galaxy360::arena::game_span_bytes||
+       now.failures!=entry_before.failures)return fail("Original StarPointerDirector layout graph",69);
+    system_pointer_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_SYSTEM_POINTER construct=1 pointers=2 command=2 number=2 guidance=1 shared_blur=1 position=0_10 raw_exact=7 native_exact=3 cached=1 teardown=1 archive_complete=0");
+#else
+    std::puts("GALAXY_GAME_SYSTEM_POINTER construct=1 pointers=2 command=2 number=2 guidance=1 shared_blur=1 position=0_10 raw_exact=7 native_exact=3 cached=1 teardown=1 archive_complete=0");
+#endif
+    return 0;
+}
+#endif
 #if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
 extern "C" int GalaxyGameAudioInitCheckpoint(int status,const void* instance,U32 ticks){
     const auto now=galaxy360::arena::stats();
@@ -899,6 +1017,12 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     if(!system_fonts_seen)status=64;
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST
     if(!system_particle_seen)status=66;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_MESSAGE_HOST_TEST
+    if(!system_message_seen)status=68;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST
+    if(!system_pointer_seen)status=70;
+#endif
+#endif
 #endif
 #endif
 #endif
@@ -911,6 +1035,20 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_SYSTEM_POINTER PASS: original constructor graph, exact synthetic resource copies, reverse cleanup; no draw or input");
+#else
+    std::puts("GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST PASS: original constructor graph, exact synthetic resource copies, reverse cleanup; no draw or input");
+#endif
+#endif
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_MESSAGE_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_SYSTEM_MESSAGE PASS: actual separate Game/Layout message archive, partial SystemArchive");
+#else
+    std::puts("GALAXY_NATIVE_GAME_SYSTEM_MESSAGE_HOST PASS: actual separate Game/Layout message archive, partial SystemArchive");
+#endif
+#endif
 #if defined(GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_SYSTEM_PARTICLE PASS: original particle holder with empty cooked data and two native tables, partial archive");
