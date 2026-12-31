@@ -206,9 +206,12 @@ def main():
                  "runtime_compiled=0 runtime_read=0"],
                 "ports/xbox360/material_bridge/frame_consumer/test_frame_gpu.ps1")
         attempt("real-frame-gpu",gpu_gate)
+    host_staged = False
     if a.native_host:
         def host_gate():
+            nonlocal host_staged
             run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
+            host_staged = True
             # Explicitly drop GPU option: unrelated configure/link failure
             # cannot prevent the host gate from being attempted.
             configure(host=True)
@@ -220,7 +223,8 @@ def main():
             # The existing negative XEX was built with no test hook. The
             # positive gate shares its common providers and full archive,
             # but compiles the original host_main with a scoped probe macro.
-            run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
+            if not host_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
             run(sys.executable, ROOT/"scripts/stage_host_positive_probe_x360.py", "--tree", source)
             configure(host=True,positive=True)
             build_gate("native-host-positive","galaxy_native_host_positive_test",
