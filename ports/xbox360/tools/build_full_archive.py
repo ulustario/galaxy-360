@@ -185,7 +185,7 @@ def main():
                 raise ValueError(f"{target}: missing XEX2")
         # Simboli e istruzioni reali dei due ingressi per confrontare il
         # controllo debole al link PPC; non copiare il binario ELF intero.
-        if gate in ("native-game-init-prefix","native-game-archive-holder"):
+        if gate in ("native-game-entry","native-game-init-prefix","native-game-archive-holder"):
             elf=pathlib.Path((build/(target+".elf-path.txt")).read_text().strip())
             if not elf.is_file() or elf.open("rb").read(4)!=b"\x7fELF":
                 raise ValueError(f"{target}: missing linked ELF for entry diagnostics")
@@ -193,9 +193,22 @@ def main():
             names=("nebula_game_main","nebula_game_run","GalaxyGame","GalaxyDestroyBootProbeArenas",
                    "_ZN10GameSystem4initEv","_ZN11NebulaArena6createEPS_","_ZN6Arenas6createEv","svc_mods_start","svc_asset_find")
             (build/(gate+"-symbols.txt")).write_text("\n".join(line for line in syms.splitlines() if any(name in line for name in names))+"\n")
+            sections=output(toolbin/"powerpc-xsdk-elf-objdump","-h",elf)
+            text_section=re.search(r"^\s*\d+\s+\.text\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)",sections,re.M)
+            if not text_section:
+                raise ValueError(f"{target}: missing .text for weak hook audit")
+            text_size,text_base=(int(v,16) for v in text_section.groups())
             disassembly=[]
             for symbol in ("nebula_game_run","nebula_game_main","_ZN10GameSystem4initEv","GalaxyGameInitCheckpoint","GalaxyGameArchiveCheckpoint"):
-                disassembly.append(output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf))
+                body=output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf)
+                disassembly.append(body)
+                if symbol in ("nebula_game_main","_ZN10GameSystem4initEv"):
+                    if not re.search(r"\bbctrl\b",body):
+                        raise ValueError(f"{target}: missing indirect hook calls in {symbol}")
+                    for address,name in re.findall(r"\bb(?:l)?\s+([0-9a-fA-F]+)\s+<([^>]+)>",body):
+                        if not text_base<=int(address,16)<text_base+text_size or name.startswith("GalaxyGame"):
+                            raise ValueError(f"{target}: direct weak/out-of-text call {symbol} -> {address} {name}")
+            print(f"GALAXY_ENTRY_WEAK_LINK PASS: {target}, typed indirect hooks, no direct GalaxyGame or out-of-text calls",flush=True)
             (build/(gate+"-disasm.txt")).write_text("\n".join(disassembly))
         dest = a.output/gate
         dest.mkdir(parents=True, exist_ok=False)
