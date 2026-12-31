@@ -3,7 +3,11 @@
 #include "../material_bridge.hpp"
 #include <vulkan4xenon.h>
 extern "C" {
+#if defined(GALAXY_FONT_RENDER_AS_PROVIDER)
+#include "galaxy_glyph_bundle.h"
+#else
 #include "galaxy_material_bundle.h"
+#endif
 }
 #include <xsdk/log.h>
 #include <cstdio>
@@ -33,11 +37,17 @@ bool bundle_ok() {
     // Layer searches the default weak global; verify the exact four stages
     // are present before requesting real shader modules.
     struct Stage {const uint32_t* words;uint32_t bytes;};
+    #if defined(GALAXY_FONT_RENDER_AS_PROVIDER)
+    const Stage stages[]{{galaxy_glyph_vert_spirv,GALAXY_GLYPH_VERT_SPIRV_BYTES},
+        {galaxy_glyph_frag_spirv,GALAXY_GLYPH_FRAG_SPIRV_BYTES}};
+    #else
     const Stage stages[]{{galaxy_flat_vert_spirv,GALAXY_FLAT_VERT_SPIRV_BYTES},
         {galaxy_flat_frag_spirv,GALAXY_FLAT_FRAG_SPIRV_BYTES},
         {galaxy_texmod_vert_spirv,GALAXY_TEXMOD_VERT_SPIRV_BYTES},
         {galaxy_texmod_frag_spirv,GALAXY_TEXMOD_FRAG_SPIRV_BYTES}};
-    if(v4x_shader_bundle.count!=4||!v4x_shader_bundle.shaders)return false;
+    #endif
+    constexpr unsigned stage_count=sizeof stages/sizeof stages[0];
+    if(v4x_shader_bundle.count!=stage_count||!v4x_shader_bundle.shaders)return false;
     unsigned matched=0;
     for(const auto& stage:stages) {
         uint64_t hash=UINT64_C(0xcbf29ce484222325);
@@ -51,7 +61,7 @@ bool bundle_ok() {
         if(found)++matched;
     }
     xsdk_log_write("GALAXY_MATERIAL_BUNDLE entries=%u matched=%u",v4x_shader_bundle.count,matched);
-    return matched==4;
+    return matched==stage_count;
 }
 struct StateOverride {
     VkPipelineRasterizationStateCreateInfo raster{};
@@ -160,10 +170,10 @@ struct Context {
         vi.image=i.handle;vi.viewType=VK_IMAGE_VIEW_TYPE_2D;vi.format=format;vi.subresourceRange={aspect,0,1,0,1};
         CHECK(vkCreateImageView(d,&vi,nullptr,&i.view));return true;
     }
-    bool targets() {
+    bool targets(unsigned texture_w=4,unsigned texture_h=4) {
         if(!image(target,colour_format,side,side,VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT,VK_IMAGE_ASPECT_COLOR_BIT,VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT)||
            !image(depth,depth_format,side,side,VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,VK_IMAGE_ASPECT_DEPTH_BIT|VK_IMAGE_ASPECT_STENCIL_BIT,VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)||
-           !image(tex,colour_format,4,4,VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT,VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT))return false;
+           !image(tex,colour_format,texture_w,texture_h,VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT,VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT))return false;
         VkAttachmentDescription a[2]{};
         a[0].format=colour_format;a[0].samples=VK_SAMPLE_COUNT_1_BIT;a[0].loadOp=VK_ATTACHMENT_LOAD_OP_CLEAR;a[0].storeOp=VK_ATTACHMENT_STORE_OP_STORE;
         a[0].stencilLoadOp=VK_ATTACHMENT_LOAD_OP_DONT_CARE;a[0].stencilStoreOp=VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -279,18 +289,20 @@ struct Context {
         b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;b.image=i.handle;b.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
         vkCmdPipelineBarrier(cmd,ss,ts,0,0,nullptr,0,nullptr,1,&b);
     }
-    bool render(const FrameGpuDraw* draws=nullptr) {
+    bool render(const FrameGpuDraw* draws=nullptr,unsigned draw_count=4,unsigned texture_w=4,unsigned texture_h=4,
+                float clear_r=0,float clear_g=0,float clear_b=1) {
+        if(!draw_count||draw_count>4||(!draws&&draw_count!=4))return false;
         VkCommandBufferBeginInfo begin{};begin.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         CHECK(vkBeginCommandBuffer(cmd,&begin));
         transition(tex,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,0,VK_ACCESS_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);
-        VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={4,4,1};
+        VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};copy.imageExtent={texture_w,texture_h,1};
         vkCmdCopyBufferToImage(cmd,upload.handle,tex.handle,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
         transition(tex,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL,VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
         transition(target,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,0,VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-        VkClearValue clears[2]{};clears[0].color.float32[2]=1;clears[0].color.float32[3]=1;clears[1].depthStencil={0,0};
+        VkClearValue clears[2]{};clears[0].color.float32[0]=clear_r;clears[0].color.float32[1]=clear_g;clears[0].color.float32[2]=clear_b;clears[0].color.float32[3]=1;clears[1].depthStencil={0,0};
         VkRenderPassBeginInfo rb{};rb.sType=VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;rb.renderPass=pass;rb.framebuffer=fb;rb.renderArea={{0,0},{side,side}};
         rb.clearValueCount=2;rb.pClearValues=clears;vkCmdBeginRenderPass(cmd,&rb,VK_SUBPASS_CONTENTS_INLINE);
-        for(unsigned n=0;n<4;++n) {
+        for(unsigned n=0;n<draw_count;++n) {
             auto& p=draws?*draws[n].pipeline:(n<2?flat:textured);
             const VkDeviceSize offset=draws?draws[n].offset:0;
             const uint32_t count=draws?draws[n].count:6;

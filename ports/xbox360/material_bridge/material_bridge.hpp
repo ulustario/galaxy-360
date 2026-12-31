@@ -9,7 +9,7 @@
 #include <cstring>
 
 namespace galaxy::x360::material {
-enum class Program : uint8_t { FlatColour, TexModulate };
+enum class Program : uint8_t { FlatColour, TexModulate, GlyphPicture };
 enum class Result : uint8_t { Ok, Unsupported, Invalid };
 struct alignas(16) Row {float x,y,z,w;};
 struct alignas(16) VertexBlock {
@@ -93,7 +93,7 @@ inline unsigned descriptor_layout(Program program,std::array<VkDescriptorSetLayo
     };
     bind(0,VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,VK_SHADER_STAGE_VERTEX_BIT);
     if(program==Program::FlatColour)return 1;
-    if(program!=Program::TexModulate)return 0;
+    if(program!=Program::TexModulate&&program!=Program::GlyphPicture)return 0;
     bind(1,VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,VK_SHADER_STAGE_FRAGMENT_BIT);
     bind(2,VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,VK_SHADER_STAGE_FRAGMENT_BIT);
     return 3;
@@ -103,7 +103,7 @@ inline unsigned vertex_layout(Program program,VkVertexInputBindingDescription& s
     stream={0,sizeof(Vertex),VK_VERTEX_INPUT_RATE_VERTEX};attributes={};
     attributes[0]={0,0,VK_FORMAT_R32G32B32A32_SFLOAT,offsetof(Vertex,position)};
     if(program==Program::FlatColour)return 1;
-    if(program!=Program::TexModulate)return 0;
+    if(program!=Program::TexModulate&&program!=Program::GlyphPicture)return 0;
     attributes[1]={1,0,VK_FORMAT_R32G32B32A32_SFLOAT,offsetof(Vertex,colour)};
     attributes[2]={2,0,VK_FORMAT_R32G32B32A32_SFLOAT,offsetof(Vertex,uv)};
     return 3;
