@@ -72,11 +72,11 @@ static void texture_free(void*,uint32_t id){++freed;if(id<17||id>19||(mask&(1u<<
 static galaxy::assets::AssetStore* store=nullptr;
 static unsigned reads=0;
 static unsigned pipes=0,tables=0,frames=0;
-static NebulaPipelineDesc pipe[2]{};static NebulaLayoutInput layouts[2][4]{};static NebulaFrameTexture tex_table[2]{};
+static NebulaPipelineDesc pipeline_descs[2]{};static NebulaLayoutInput layouts[2][4]{};static NebulaFrameTexture tex_table[2]{};
 static uint32_t option(void*,uint32_t){return 0;}
 static uint32_t setting(void*,uint32_t item){return item==NEBULA_SETTING_WIDESCREEN?1:0;}
 static uint32_t pipeline(void*,const NebulaPipelineDesc* d,const NebulaLayoutInput* l){
-    if(!d||!l||pipes>=2||d->input_count>4){ok=false;return 0;}pipe[pipes]=*d;std::memcpy(layouts[pipes],l,d->input_count*sizeof(*l));
+    if(!d||!l||pipes>=2||d->input_count>4){ok=false;return 0;}pipeline_descs[pipes]=*d;std::memcpy(layouts[pipes],l,d->input_count*sizeof(*l));
     std::printf("PIPE %u vs=%016llx ps=%016llx state=%08x stride=%u inputs=%u\n",pipes+1,(unsigned long long)d->vertex,(unsigned long long)d->pixel,d->state,d->position_stride,d->input_count);
     for(unsigned i=0;i<d->input_count;++i)std::printf(" IN %u semantic=%u stream=%u fmt=%u at=%u stride=%u\n",i,l[i].semantic,l[i].stream,l[i].format,l[i].offset,l[i].stride);
     return ++pipes;
@@ -86,15 +86,15 @@ static galaxy360::picture_draw::Frame decoded{};
 using GpuSink=bool(*)(void*,const galaxy360::picture_draw::Frame&,const uint8_t*);
 static GpuSink gpu_sink=nullptr;static void* gpu_context=nullptr;
 static void frame(void*,NebulaFrameList* list){
-    if(!list||++frames!=1||!galaxy360::picture_draw::decode(*list,pipe,layouts,tex_table,17,decoded)){ok=false;if(list)list->released=1;return;}
+    if(!list||++frames!=1||!galaxy360::picture_draw::decode(*list,pipeline_descs,layouts,tex_table,17,decoded)){ok=false;if(list)list->released=1;return;}
     // Independently check exact actual emitted fixture rows and corners.
     const galaxy360::picture_draw::Row want[2]{{0,0,0,0},{1,1,1,1}},uv[2]{{1,0,0,0},{0,1,0,0}};
     for(unsigned i=0;i<2;++i){const auto& d=decoded.draws[i];if(std::memcmp(d.pixel_rows,want,sizeof want)||std::memcmp(d.vertex_rows,uv,sizeof uv)||d.eye[0].w!=(i?120.f:-32.f)||d.eye[1].w!=16.f||d.vertices[0].position.x!=-48.f||d.vertices[0].position.y!=-32.f||d.vertices[2].uv.x!=1.f||d.vertices[2].uv.y!=1.f)ok=false;}
     // Negative actual list mutations: nonzero vertex matrix, extra instance,
     // wrong shader identity and wrong row count are explicitly rejected.
-    galaxy360::picture_draw::Frame bad{};auto copy=*list;copy.instance_row_count=1;if(galaxy360::picture_draw::decode(copy,pipe,layouts,tex_table,17,bad))ok=false;
-    auto* v=const_cast<uint8_t*>(static_cast<const uint8_t*>(list->ring_vertices));uint32_t m=1,zero=0;std::memcpy(v+16,&m,4);if(galaxy360::picture_draw::decode(*list,pipe,layouts,tex_table,17,bad))ok=false;std::memcpy(v+16,&zero,4);
-    auto save=pipe[0].pixel;pipe[0].pixel^=1;if(galaxy360::picture_draw::decode(*list,pipe,layouts,tex_table,17,bad))ok=false;pipe[0].pixel=save;
+    galaxy360::picture_draw::Frame bad{};auto copy=*list;copy.instance_row_count=1;if(galaxy360::picture_draw::decode(copy,pipeline_descs,layouts,tex_table,17,bad))ok=false;
+    auto* v=const_cast<uint8_t*>(static_cast<const uint8_t*>(list->ring_vertices));uint32_t m=1,zero=0;std::memcpy(v+16,&m,4);if(galaxy360::picture_draw::decode(*list,pipeline_descs,layouts,tex_table,17,bad))ok=false;std::memcpy(v+16,&zero,4);
+    auto save=pipeline_descs[0].pixel;pipeline_descs[0].pixel^=1;if(galaxy360::picture_draw::decode(*list,pipeline_descs,layouts,tex_table,17,bad))ok=false;pipeline_descs[0].pixel=save;
     if(gpu_sink&&ok&&!gpu_sink(gpu_context,decoded,actual_bgra))ok=false;
     list->released=1;
 }
