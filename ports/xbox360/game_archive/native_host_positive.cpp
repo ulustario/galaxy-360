@@ -71,6 +71,12 @@ bool meta_checkpoint_seen=false;
 #endif
 #if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
 bool audio_init_checkpoint_seen=false;
+#ifdef GALAXY_NATIVE_GAME_AUDIO_NERVE_HOST_TEST
+bool audio_nerve_checkpoint_seen=false;
+#ifdef GALAXY_NATIVE_GAME_BOOT_SCENE_HOST_TEST
+bool boot_scene_loaded=false,boot_scene_released=false;
+#endif
+#endif
 #endif
 #endif
 #if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
@@ -686,6 +692,38 @@ extern "C" int GalaxyGameAudioMetaCheckpoint(int status,const void* instance,con
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_AUDIO_NERVE_HOST_TEST)
+extern "C" int GalaxyGameAudioNerveCheckpoint(int status,const void* instance){
+    if(status||!instance||audio_nerve_checkpoint_seen||!sound_checkpoint_seen)
+        return fail("Original GameSystem InitializeAudio and Boot request nerves",57);
+    audio_nerve_checkpoint_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_AUDIO_NERVE init_tick=1 boot_tick=1 save_ticks=2 progress_ticks=2 request=Boot scene_created=0");
+#else
+    std::puts("GALAXY_GAME_AUDIO_NERVE init_tick=1 boot_tick=1 save_ticks=2 progress_ticks=2 request=Boot scene_created=0");
+#endif
+    return 0;
+}
+#endif
+#if defined(GALAXY_NATIVE_GAME_BOOT_SCENE_HOST_TEST)
+extern "C" int GalaxyGameBootSceneCheckpoint(int status,const void* instance,U32 phase,U32 count){
+    const auto now=galaxy360::arena::stats();
+    const auto expected=entry_before.regions+(phase?5:7);
+    if(status||!instance||count!=5||phase>1||!audio_nerve_checkpoint_seen||
+       now.regions!=expected||now.reserved!=entry_before.reserved+(phase?5:7)*galaxy360::arena::span_bytes||
+       now.failures!=entry_before.failures||(!phase&&(boot_scene_loaded||boot_scene_released))||
+       (phase&&(!boot_scene_loaded||boot_scene_released)))
+        return fail("Original BootScene ready/scene arena release",59);
+    if(!phase){boot_scene_loaded=true;return 0;}
+    boot_scene_released=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_BOOT_SCENE ready=1 objects=5 scene_arena=1 files_arena=1 teardown=1 system_archive=0 title=0");
+#else
+    std::puts("GALAXY_GAME_BOOT_SCENE ready=1 objects=5 scene_arena=1 files_arena=1 teardown=1 system_archive=0 title=0");
+#endif
+    return 0;
+}
+#endif
 #if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
 extern "C" int GalaxyGameAudioInitCheckpoint(int status,const void* instance,U32 ticks){
     const auto now=galaxy360::arena::stats();
@@ -730,6 +768,12 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
 #endif
 #if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
     if(!audio_init_checkpoint_seen)status=56;
+#ifdef GALAXY_NATIVE_GAME_AUDIO_NERVE_HOST_TEST
+    if(!audio_nerve_checkpoint_seen)status=58;
+#ifdef GALAXY_NATIVE_GAME_BOOT_SCENE_HOST_TEST
+    if(!boot_scene_loaded||!boot_scene_released)status=60;
+#endif
+#endif
 #endif
     if(status||!host_clean||!entry_checkpoint_seen||!clean||
        after.regions!=entry_before.regions||after.reserved!=entry_before.reserved||
@@ -737,6 +781,19 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
+#if defined(GALAXY_NATIVE_GAME_BOOT_SCENE_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_BOOT_SCENE PASS: original scene ready, ownership and teardown, no system archive or title");
+#else
+    std::puts("GALAXY_NATIVE_GAME_BOOT_SCENE_HOST PASS: original scene ready, ownership and teardown, no system archive or title");
+#endif
+#elif defined(GALAXY_NATIVE_GAME_AUDIO_NERVE_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_AUDIO_NERVE PASS: original Audio and Boot request nerves, actual joined clock, no scene loaded");
+#else
+    std::puts("GALAXY_NATIVE_GAME_AUDIO_NERVE_HOST PASS: original Audio and Boot request nerves, actual joined clock, no scene loaded");
+#endif
+#endif
 #if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_AUDIO_INIT PASS: original AudSystem graph, real diagnostic clock, original reset and joined thread, no notes, reverse cleanup");
