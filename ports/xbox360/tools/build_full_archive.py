@@ -183,6 +183,20 @@ def main():
         with xex.open("rb") as stream:
             if stream.read(4) != b"XEX2" or xex.stat().st_size <= 4:
                 raise ValueError(f"{target}: missing XEX2")
+        # Simboli e istruzioni reali dei due ingressi per confrontare il
+        # controllo debole al link PPC; non copiare il binario ELF intero.
+        if gate in ("native-game-init-prefix","native-game-archive-holder"):
+            elf=pathlib.Path((build/(target+".elf-path.txt")).read_text().strip())
+            if not elf.is_file() or elf.open("rb").read(4)!=b"\x7fELF":
+                raise ValueError(f"{target}: missing linked ELF for entry diagnostics")
+            syms=output(toolbin/"powerpc-xsdk-elf-nm","-n",elf)
+            names=("nebula_game_main","nebula_game_run","GalaxyGame","GalaxyDestroyBootProbeArenas",
+                   "_ZN10GameSystem4initEv","_ZN11NebulaArena6createEPS_","_ZN6Arenas6createEv","svc_mods_start","svc_asset_find")
+            (build/(gate+"-symbols.txt")).write_text("\n".join(line for line in syms.splitlines() if any(name in line for name in names))+"\n")
+            disassembly=[]
+            for symbol in ("nebula_game_run","nebula_game_main","_ZN10GameSystem4initEv","GalaxyGameInitCheckpoint","GalaxyGameArchiveCheckpoint"):
+                disassembly.append(output(toolbin/"powerpc-xsdk-elf-objdump","-d",f"--disassemble={symbol}",elf))
+            (build/(gate+"-disasm.txt")).write_text("\n".join(disassembly))
         dest = a.output/gate
         dest.mkdir(parents=True, exist_ok=False)
         shutil.copyfile(xex, dest/xex.name)
