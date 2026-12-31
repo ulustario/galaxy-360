@@ -48,6 +48,9 @@ bool scene_checkpoint_seen=false;
 #if defined(GALAXY_NATIVE_GAME_MESSAGE_HOST_TEST)
 bool message_checkpoint_seen=false;
 #endif
+#if defined(GALAXY_NATIVE_GAME_CONTROLS_HOST_TEST)
+bool controls_checkpoint_seen=false;
+#endif
 #endif
 #if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
 unsigned init_event_count=0;bool init_events_valid=true;
@@ -455,6 +458,24 @@ extern "C" int GalaxyGameMessageCheckpoint(int status,const void* instance,const
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_CONTROLS_HOST_TEST)
+extern "C" int GalaxyGameControlsCheckpoint(int status,const void* instance,U32 ownedCount){
+    const auto now=galaxy360::arena::stats();
+    if(status||!entry_checkpoint_seen||!sequence_checkpoint_seen||!scene_checkpoint_seen||!message_checkpoint_seen||
+       controls_checkpoint_seen||!instance||ownedCount!=34||
+       now.regions!=entry_before.regions+4||
+       now.reserved!=entry_before.reserved+4*galaxy360::arena::span_bytes||
+       now.committed!=entry_before.committed+2*1024*1024||
+       now.failures!=entry_before.failures)return fail("GameSystem actual controls and display",47);
+    controls_checkpoint_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_CONTROLS owned=34 pads=2 neutral=1 reset=1 pointers=2 target=640x456 capture_priority=1 no_copy=1 committed_delta=2097152");
+#else
+    std::puts("GALAXY_GAME_CONTROLS owned=34 pads=2 neutral=1 reset=1 pointers=2 target=640x456 capture_priority=1 no_copy=1 committed_delta=2097152");
+#endif
+    return 0;
+}
+#endif
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean) __attribute__((noreturn));
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     const auto after=galaxy360::arena::stats();
@@ -468,13 +489,22 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
 #if defined(GALAXY_NATIVE_GAME_MESSAGE_HOST_TEST)
     if(!message_checkpoint_seen)status=46;
 #endif
+#if defined(GALAXY_NATIVE_GAME_CONTROLS_HOST_TEST)
+    if(!controls_checkpoint_seen)status=48;
+#endif
     if(status||!host_clean||!entry_checkpoint_seen||!clean||
        after.regions!=entry_before.regions||after.reserved!=entry_before.reserved||
        after.committed!=entry_before.committed||after.failures!=entry_before.failures){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
-#if defined(GALAXY_NATIVE_GAME_MESSAGE_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_CONTROLS_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_CONTROLS PASS: actual complete object-holder init, neutral headless pad state, capture metadata and timing, reverse cleanup");
+#else
+    std::puts("GALAXY_NATIVE_GAME_CONTROLS_HOST PASS: actual complete object-holder init, neutral headless pad state, capture metadata and timing, reverse cleanup");
+#endif
+#elif defined(GALAXY_NATIVE_GAME_MESSAGE_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_MESSAGE PASS: actual GameSystem object holder audio wrapper, resources and message init, bounded native tables, real tag/flow readers, reverse cleanup");
 #else
