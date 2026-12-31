@@ -9,6 +9,10 @@ namespace galaxy360::arena {
 constexpr std::uint64_t span_bytes=128ull*1024*1024;
 constexpr std::uint64_t committed_limit=128ull*1024*1024;
 constexpr std::uint32_t page_bytes=4096;
+constexpr std::uint32_t game_page_bytes=64*1024;
+// Il gioco committa a passi da 1 MiB: una riserva arena puo' usare la
+// seconda fascia virtuale nativa (pagine 64 KiB), distinta dall'heap CRT.
+void* reserve_game_span();
 void* reserve(std::uint64_t bytes);
 bool commit(void* start,std::uint64_t bytes);
 bool decommit(void* start,std::uint64_t bytes);

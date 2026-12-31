@@ -6,6 +6,7 @@ using namespace galaxy360::arena;
 #ifdef GALAXY_ARENA_NT_TEST
 extern "C" void GalaxyArenaNtFailCommit();
 extern "C" void GalaxyArenaNtVerify();
+extern "C" void GalaxyArenaNtVerifyLarge();
 #endif
 int main(){
     const auto base=stats();assert(!reserve(1ull<<32)&&!reserve(0)&&!reserve(3));
@@ -50,6 +51,49 @@ int main(){
     assert(stats().reserved==base.reserved&&stats().committed==base.committed&&stats().regions==base.regions);
 #ifdef GALAXY_ARENA_NT_TEST
     GalaxyArenaNtVerify();
+#endif
+    // Cinque span originali contemporanei (root/permanent/game/sceneFiles/scene).
+    // E' capacita' virtuale; il commit resta 1 MiB per span.
+    const auto large_before=stats();
+    constexpr std::uint64_t step=1024*1024;
+    std::uint8_t* spans[5]{};
+    for(unsigned i=0;i<5;++i){
+        spans[i]=static_cast<std::uint8_t*>(reserve_game_span());
+        assert(spans[i]&&reinterpret_cast<std::uintptr_t>(spans[i])%game_page_bytes==0);
+        const auto start=reinterpret_cast<std::uintptr_t>(spans[i]);
+        for(unsigned j=0;j<i;++j){
+            const auto prior=reinterpret_cast<std::uintptr_t>(spans[j]);
+            assert(start>=prior+span_bytes||prior>=start+span_bytes);
+        }
+        assert(stats().committed==large_before.committed+i*step);
+        const auto reserved=stats();
+        assert(!commit(spans[i],page_bytes));
+        assert(!decommit(spans[i]+page_bytes,game_page_bytes));
+        assert(stats().committed==reserved.committed&&stats().reserved==reserved.reserved&&
+               stats().failures==reserved.failures+2);
+        assert(commit(spans[i],step));
+        for(unsigned j=0;j<step;++j)assert(spans[i][j]==0);
+        spans[i][0]=std::uint8_t(0x20+i);
+        spans[i][step-1]=std::uint8_t(0x60+i);
+        assert(commit(spans[i],step)&&spans[i][0]==std::uint8_t(0x20+i));
+    }
+    const auto full=stats();
+    assert(full.regions==large_before.regions+5&&full.reserved==large_before.reserved+5*span_bytes&&
+           full.committed==large_before.committed+5*step);
+    assert(decommit(spans[2],step));
+    assert(commit(spans[2],step)&&spans[2][0]==0&&spans[2][step-1]==0);
+    for(unsigned i=0;i<5;++i)if(i!=2){
+        assert(spans[i][0]==std::uint8_t(0x20+i)&&spans[i][step-1]==std::uint8_t(0x60+i));
+    }
+    std::printf("GALAXY_ARENA_LARGE_SPANS PASS regions=5 reserved_delta=%llu committed_delta=%llu granularity=%u\n",
+       (unsigned long long)(full.reserved-large_before.reserved),
+       (unsigned long long)(full.committed-large_before.committed),unsigned(game_page_bytes));
+    for(unsigned i=5;i-->0;)assert(release(spans[i],span_bytes));
+    const auto large_after=stats();
+    assert(large_after.regions==large_before.regions&&large_after.reserved==large_before.reserved&&
+           large_after.committed==large_before.committed&&large_after.failures==large_before.failures+10);
+#ifdef GALAXY_ARENA_NT_TEST
+    GalaxyArenaNtVerifyLarge();
 #endif
     std::puts("GALAXY_ARENA_VM PASS: bounded reservation, commit/decommit zero, overlap, cap, exact release");
 }

@@ -11,7 +11,7 @@ namespace {
 using namespace galaxy360::arena;
 unsigned forgotten=0,unloaded=0,owned_destroyed=0;
 NebulaHostServices services{};
-void* reserve_cb(void*,std::uint64_t n){return reserve(n);}
+void* reserve_cb(void*,std::uint64_t n){return n==span_bytes?reserve_game_span():reserve(n);}
 int commit_cb(void*,void* p,std::uint64_t n){return commit(p,n)?1:0;}
 void release_cb(void*,void* p,std::uint64_t n){assert(release(p,n));}
 struct Owned: ArenaOwned{~Owned() override{++owned_destroyed;}};

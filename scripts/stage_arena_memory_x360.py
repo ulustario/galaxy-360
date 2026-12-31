@@ -65,7 +65,7 @@ def stage(tree, repo, arena_only=False, host_no_cmake=False):
 #include "arena_memory_x360.hpp" // GALAXY360_NATIVE_ARENA_HOST
 #endif''')
             for signature, body in [
-                    ('void* svc_memory_reserve(void*, uint64_t size) {','    return galaxy360::arena::reserve(size);'),
+                    ('void* svc_memory_reserve(void*, uint64_t size) {','    return size==galaxy360::arena::span_bytes ? galaxy360::arena::reserve_game_span() : galaxy360::arena::reserve(size);'),
                     ('int svc_memory_commit(void*, void* start, uint64_t size) {','    return galaxy360::arena::commit(start,size) ? 1 : 0;'),
                     ('void svc_memory_decommit(void*, void* start, uint64_t size) {','    if (!galaxy360::arena::decommit(start,size)) std::fprintf(stderr,"arena PPC32: decommit fallita\\n");'),
                     ('void svc_memory_release(void*, void* start, uint64_t size) {','    if (!galaxy360::arena::release(start,size)) std::fprintf(stderr,"arena PPC32: release fallita\\n");')]:
