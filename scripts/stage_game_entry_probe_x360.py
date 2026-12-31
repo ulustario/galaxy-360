@@ -39,12 +39,24 @@ extern "C" void nebula_game_main(void) {''')
     SingletonHolder< GameSystem >::init();''','''    Arenas::permanent()->makeCurrent();
     GALAXY_ENTRY_TRACE("permanent current");
 #if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
-    if(GalaxyGameEntryComplete)nebula_log("GALAXY_ENTRY_TRACE hooks entry=%p init=%p archive=%p\\n",
-        reinterpret_cast<void*>(GalaxyGameEntryCheckpoint),reinterpret_cast<void*>(GalaxyGameInitCheckpoint),
-        reinterpret_cast<void*>(GalaxyGameArchiveCheckpoint));
+    // Le chiamate dirette a un simbolo weak PPC non definito possono
+    // produrre REL24 verso un indirizzo fuori immagine anche in un ramo
+    // non preso. Usare lo stesso puntatore tipato letto da volatile sia
+    // per il controllo sia per la chiamata indiretta (nessun hook finto).
+    decltype(&GalaxyGameEntryCheckpoint) volatile entrySlot=&GalaxyGameEntryCheckpoint;
+    decltype(&GalaxyGameInitCheckpoint) volatile initSlot=&GalaxyGameInitCheckpoint;
+    decltype(&GalaxyGameArchiveCheckpoint) volatile archiveSlot=&GalaxyGameArchiveCheckpoint;
+    decltype(&GalaxyGameEntryComplete) volatile completeSlot=&GalaxyGameEntryComplete;
+    const auto probeEntry=entrySlot;
+    const auto probeInit=initSlot;
+    const auto probeArchive=archiveSlot;
+    const auto probeComplete=completeSlot;
+    if(probeComplete)nebula_log("GALAXY_ENTRY_TRACE hooks entry=%p init=%p archive=%p\\n",
+        reinterpret_cast<void*>(probeEntry),reinterpret_cast<void*>(probeInit),
+        reinterpret_cast<void*>(probeArchive));
     // Solo il gate dedicato fornisce entrambe le callback. Nessun cambio
     // al percorso originale negli altri XEX; macro assente in produzione.
-    if(GalaxyGameEntryCheckpoint && GalaxyGameEntryComplete && !GalaxyGameInitCheckpoint && !GalaxyGameArchiveCheckpoint){
+    if(probeEntry && probeComplete && !probeInit && !probeArchive){
         NebulaArena* root=NebulaArena::root();
         NebulaArena* permanent=Arenas::permanent();
         NebulaArena* game=Arenas::game();
@@ -65,7 +77,7 @@ extern "C" void nebula_game_main(void) {''')
                 memset(r,0x31,64);memset(p,0x52,96);memset(g,0x73,128);
             }
         }
-        const int checked=GalaxyGameEntryCheckpoint(status,root,permanent,game,r,p,g);
+        const int checked=probeEntry(status,root,permanent,game,r,p,g);
         if(!status){
             // Ordine inverso, con owner esatto; poi le arene originali.
             game->free(g);permanent->free(p);root->free(r);
@@ -74,7 +86,8 @@ extern "C" void nebula_game_main(void) {''')
         int result=status?status:checked;
         if(NebulaArena::root()||NebulaArena::current()||Arenas::permanent()||
            Arenas::game()||Arenas::scene()||Arenas::sceneFiles())result=3;
-        GalaxyGameEntryComplete(result);
+        probeComplete(result);
+        __builtin_unreachable();
     }
 #endif
     GALAXY_ENTRY_TRACE("singleton begin");
@@ -87,7 +100,7 @@ extern "C" void nebula_game_main(void) {''')
 
     pGameSystem->drawFrame();''','''    GameSystem* pGameSystem = SingletonHolder< GameSystem >::get();
 #if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
-    if((GalaxyGameInitCheckpoint || GalaxyGameArchiveCheckpoint) && GalaxyGameEntryComplete){
+    if((probeInit || probeArchive) && probeComplete){
         // Solo processo di test terminale: distruggere il vero singleton
         // prima delle sue arene. Il puntatore statico non viene riusato.
         const auto address=reinterpret_cast<uintptr_t>(pGameSystem);
@@ -106,7 +119,8 @@ extern "C" void nebula_game_main(void) {''')
         GALAXY_ENTRY_TRACE("arenas destroyed");
         if(NebulaArena::root()||NebulaArena::current()||Arenas::permanent()||
            Arenas::game()||Arenas::scene()||Arenas::sceneFiles())result=4;
-        GalaxyGameEntryComplete(result);
+        probeComplete(result);
+        __builtin_unreachable();
     }
 #endif
 
@@ -119,7 +133,13 @@ extern "C" void nebula_game_main(void) {''')
     Frame::registerPipelineList();
     GALAXY_ENTRY_TRACE("pipeline lookup complete");
 #if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
-    if(GalaxyGameInitCheckpoint && GalaxyGameEntryComplete && !GalaxyGameArchiveCheckpoint){
+    decltype(&GalaxyGameInitCheckpoint) volatile initSlot=&GalaxyGameInitCheckpoint;
+    decltype(&GalaxyGameArchiveCheckpoint) volatile archiveSlot=&GalaxyGameArchiveCheckpoint;
+    decltype(&GalaxyGameEntryComplete) volatile completeSlot=&GalaxyGameEntryComplete;
+    const auto probeInit=initSlot;
+    const auto probeArchive=archiveSlot;
+    const auto probeComplete=completeSlot;
+    if(probeInit && probeComplete && !probeArchive){
         // Entrambe le chiamate originali sopra sono gia' avvenute.
         // Il primo archive obbligatorio viene montato dal costruttore
         // successivo; non simulare l'asset o inizializzare a meta'.
@@ -132,7 +152,7 @@ extern "C" void nebula_game_main(void) {''')
             !mSceneController&&!mHomeButtonLayout&&!mSystemWipeHolder&&
             !mIsExecuteLoadSystemArchive&&!mWasSceneHeld&&!mIsSceneResumed;
         GALAXY_ENTRY_TRACE("prefix callback begin");
-        sGameInitProbeStatus=GalaxyGameInitCheckpoint(valid?0:1,this,root,permanent,game);
+        sGameInitProbeStatus=probeInit(valid?0:1,this,root,permanent,game);
         GALAXY_ENTRY_TRACE("prefix callback returned");
         return;
     }
@@ -149,7 +169,7 @@ extern "C" void nebula_game_main(void) {''')
     text=one(text,'''    mObjHolder = new GameSystemObjHolder();
     mFontHolder = new GameSystemFontHolder();''','''    mObjHolder = new GameSystemObjHolder();
 #if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
-    if(GalaxyGameArchiveCheckpoint && GalaxyGameEntryComplete){
+    if(probeArchive && probeComplete){
         // Il costruttore reale ha gia' creato il registro e montato
         // l'archivio obbligatorio tramite il vero AssetStore.
         auto* root=NebulaArena::root();
@@ -178,7 +198,7 @@ extern "C" void nebula_game_main(void) {''')
                 valid=!list->find("synthetic:object")&&list->find("synthetic:renamed")==marker;
             }
         }
-        sGameInitProbeStatus=GalaxyGameArchiveCheckpoint(valid?0:1,this,root,permanent,mObjHolder,archive,payload);
+        sGameInitProbeStatus=probeArchive(valid?0:1,this,root,permanent,mObjHolder,archive,payload);
         // Il terminale di test rilascia gli oggetti effettivamente creati,
         // i buffer interni del holder rimasti appartengono alla sua arena.
         if(list)list->clearArray();
