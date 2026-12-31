@@ -92,5 +92,5 @@ int main(int argc,char** argv){
     fault=Fault::None;std::uint32_t length=0;
     assert(galaxy::saves::read(folder,"../outside",data.data(),data.size(),&length)==galaxy::saves::kFailed);
     assert(opened==closed && tracked<0);
-    std::printf("GALAXY_NATIVE_SAVE_READ_HOST PASS: ENOENT versus denied, owned fstat, EINTR/partial, EOF, close, unlink; opened=%u closed=%u\\n",opened,closed);
+    std::printf("GALAXY_NATIVE_SAVE_READ_HOST PASS: ENOENT versus denied, owned fstat, EINTR/partial, EOF, close, unlink; opened=%u closed=%u\n",opened,closed);
 }
