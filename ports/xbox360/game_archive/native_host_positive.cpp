@@ -36,6 +36,9 @@ constexpr char save_name[]="probe-save.bin";
 #if defined(GALAXY_NATIVE_GAME_ENTRY_HOST_TEST)
 galaxy360::arena::Stats entry_before{};
 bool entry_checkpoint_seen=false;
+#if defined(GALAXY_NATIVE_GAME_SEQUENCE_HOST_TEST)
+bool sequence_checkpoint_seen=false;
+#endif
 #endif
 #if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
 unsigned init_event_count=0;bool init_events_valid=true;
@@ -354,17 +357,43 @@ extern "C" int GalaxyGameFontCheckpoint(int status,const void* instance,const vo
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_SEQUENCE_HOST_TEST)
+extern "C" int GalaxyGameSequenceCheckpoint(int status,const void* instance,const void* director,U32 ownedCount){
+    const auto now=galaxy360::arena::stats();
+    if(status||!entry_checkpoint_seen||sequence_checkpoint_seen||!instance||!director||ownedCount!=33||
+       now.regions!=entry_before.regions+3||
+       now.reserved!=entry_before.reserved+3*galaxy360::arena::span_bytes||
+       now.committed!=entry_before.committed+2*1024*1024||
+       now.failures!=entry_before.failures)return fail("GameSystem actual sequence graph",41);
+    sequence_checkpoint_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_SEQUENCE spine=1 director=1 owned=33 save_uninitialized=1 story_step=1 registry=2 temp_counter=1 committed_delta=2097152");
+#else
+    std::puts("GALAXY_GAME_SEQUENCE spine=1 director=1 owned=33 save_uninitialized=1 story_step=1 registry=2 temp_counter=1 committed_delta=2097152");
+#endif
+    return 0;
+}
+#endif
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean) __attribute__((noreturn));
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     const auto after=galaxy360::arena::stats();
     const bool clean=clean_fixture();
+#if defined(GALAXY_NATIVE_GAME_SEQUENCE_HOST_TEST)
+    if(!sequence_checkpoint_seen)status=42;
+#endif
     if(status||!host_clean||!entry_checkpoint_seen||!clean||
        after.regions!=entry_before.regions||after.reserved!=entry_before.reserved||
        after.committed!=entry_before.committed||after.failures!=entry_before.failures){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
-#if defined(GALAXY_NATIVE_GAME_FONT_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_SEQUENCE_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_SEQUENCE PASS: original spine/sequence constructors, 33 owned allocations, real save/story nerve steps, temporary state, reverse cleanup; before frame/scene/audio");
+#else
+    std::puts("GALAXY_NATIVE_GAME_SEQUENCE_HOST PASS: original spine/sequence constructors, 33 owned allocations, real save/story nerve steps, temporary state, reverse cleanup; before frame/scene/audio");
+#endif
+#elif defined(GALAXY_NATIVE_GAME_FONT_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_NFNT_HOLDER PASS: actual embedded font holder, bounded native NFNT and texture metadata, independent copies, reverse cleanup; no glyph rendering");
 #else
