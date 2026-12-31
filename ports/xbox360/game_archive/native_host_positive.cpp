@@ -165,7 +165,7 @@ extern "C" int GalaxyVerifyNativeHostServices(const NebulaHostServices* s){
 #ifdef __XSDK__
         xsdk_log_write("GALAXY_NATIVE_HOST_SAVE %s status=%d expected=%d",label,actual,expected);
 #else
-        std::printf("GALAXY_NATIVE_HOST_SAVE %s status=%d expected=%d\\n",label,actual,expected);
+        std::printf("GALAXY_NATIVE_HOST_SAVE %s status=%d expected=%d\n",label,actual,expected);
 #endif
         return actual==expected;
     };
