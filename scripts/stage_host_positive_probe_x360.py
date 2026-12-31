@@ -15,6 +15,9 @@ extern "C" int GalaxyVerifyNativeHostServices(const NebulaHostServices*);
 #endif
 #if defined(GALAXY_NATIVE_GAME_ENTRY_HOST_TEST)
 extern "C" void GalaxyFinishGameEntryHost(int,int) __attribute__((noreturn));
+#endif
+#if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
+extern "C" void GalaxyGameInitHostEvent(unsigned,int);
 #endif''')
     text=one(text,'''                    ready_.wait(lock, [this] { return !jobs_.empty(); });
                     job = std::move(jobs_.front());''','''#if defined(GALAXY_NATIVE_HOST_POSITIVE_TEST)
@@ -95,6 +98,25 @@ extern "C" void GalaxyGameEntryComplete(int result) {
 }
 #endif
 int main(int argc, char** argv) {''')
+    text=one(text,'''    if (!gModsChangeGame) {
+        return;
+    }''','''    if (!gModsChangeGame) {
+#if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
+        // Il ramo originale senza mod e' stato realmente percorso.
+        GalaxyGameInitHostEvent(0,gPlugins.empty()?1:0);
+#endif
+        return;
+    }''')
+    text=one(text,'''int svc_asset_find(void*, const char* path, NebulaAssetEntry* out) {
+    return path != nullptr ? asset_entry_out(asset_table().find(path), out) : 0;
+}''','''int svc_asset_find(void*, const char* path, NebulaAssetEntry* out) {
+    const int result=path != nullptr ? asset_entry_out(asset_table().find(path), out) : 0;
+#if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
+    if(path&&std::strcmp(path,"/NebulaData/Pipelines.bin")==0)
+        GalaxyGameInitHostEvent(1,result);
+#endif
+    return result;
+}''')
     return text
 
 if __name__=="__main__":
