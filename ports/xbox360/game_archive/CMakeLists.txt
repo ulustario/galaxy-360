@@ -6,6 +6,11 @@ set(GALAXY_GAME_GROUP "bootstrap" CACHE STRING "bootstrap, gruppo Game esatto, o
 option(GALAXY_GAME_HOST_AUDIT "Solo compile audit host, nessuna prova PPC" OFF)
 option(GALAXY_NATIVE_HOST_GATE "Actual common native host missing-data gate" OFF)
 option(GALAXY_NATIVE_HOST_POSITIVE_GATE "Actual positive host service attach with synthetic NBSTORE" OFF)
+option(GALAXY_GAME_ENTRY_ARCHIVE_TEST "Scoped actual arena checkpoint in two game TU" OFF)
+option(GALAXY_NATIVE_GAME_ENTRY_GATE "Actual game entry preasset regression" OFF)
+if(GALAXY_NATIVE_GAME_ENTRY_GATE AND (NOT GALAXY_NATIVE_HOST_POSITIVE_GATE OR NOT GALAXY_GAME_ENTRY_ARCHIVE_TEST))
+    message(FATAL_ERROR "Game entry needs positive host and checkpoint archive")
+endif()
 if(GALAXY_NATIVE_HOST_POSITIVE_GATE AND NOT GALAXY_NATIVE_HOST_GATE)
     message(FATAL_ERROR "Positive host needs common native host services")
 endif()
@@ -42,6 +47,10 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${headers})
 list(TRANSFORM GALAXY_PINNED_GAME_SOURCES PREPEND "${GALAXY_NEBULA_TREE}/")
 set_source_files_properties("${petari}/src/Game/System/NebulaMods.cpp"
     PROPERTIES COMPILE_DEFINITIONS "NEBULA_GAME_ABI=0x${abi}ull")
+if(GALAXY_GAME_ENTRY_ARCHIVE_TEST)
+    set_source_files_properties("${petari}/src/Game/System/GameSystem.cpp" "${petari}/src/Game/System/Arenas.cpp"
+        PROPERTIES COMPILE_DEFINITIONS "GALAXY_NATIVE_GAME_ENTRY_TEST=1")
+endif()
 add_library(galaxy_raw_game STATIC ${GALAXY_PINNED_GAME_SOURCES})
 target_include_directories(galaxy_raw_game BEFORE PRIVATE "${native}/math/include"
     "${petari}/include" "${native}/include")
