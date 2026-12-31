@@ -14,6 +14,8 @@ extern "C" int GalaxyGameEntryCheckpoint(int, const void*, const void*, const vo
                                            const void*, const void*, const void*) __attribute__((weak));
 extern "C" void GalaxyGameEntryComplete(int) __attribute__((weak,noreturn));
 extern "C" void GalaxyDestroyBootProbeArenas();
+extern "C" int GalaxyGameInitCheckpoint(int,const void*,const void*,const void*,const void*) __attribute__((weak));
+static int sGameInitProbeStatus=-1;
 #endif
 extern "C" void nebula_game_main(void) {''')
     text=one(text,'''    Arenas::permanent()->makeCurrent();
@@ -21,7 +23,7 @@ extern "C" void nebula_game_main(void) {''')
 #if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
     // Solo il gate dedicato fornisce entrambe le callback. Nessun cambio
     // al percorso originale negli altri XEX; macro assente in produzione.
-    if(GalaxyGameEntryCheckpoint && GalaxyGameEntryComplete){
+    if(GalaxyGameEntryCheckpoint && GalaxyGameEntryComplete && !GalaxyGameInitCheckpoint){
         NebulaArena* root=NebulaArena::root();
         NebulaArena* permanent=Arenas::permanent();
         NebulaArena* game=Arenas::game();
@@ -55,6 +57,52 @@ extern "C" void nebula_game_main(void) {''')
     }
 #endif
     SingletonHolder< GameSystem >::init();''')
+    text=one(text,'''    GameSystem* pGameSystem = SingletonHolder< GameSystem >::get();
+
+    pGameSystem->drawFrame();''','''    GameSystem* pGameSystem = SingletonHolder< GameSystem >::get();
+#if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
+    if(GalaxyGameInitCheckpoint && GalaxyGameEntryComplete){
+        // Solo processo di test terminale: distruggere il vero singleton
+        // prima delle sue arene. Il puntatore statico non viene riusato.
+        const auto address=reinterpret_cast<uintptr_t>(pGameSystem);
+        auto* root=NebulaArena::root();
+        delete pGameSystem;
+        // La classe di blocco deve tornare disponibile in root, non
+        // sul CRT host o nell'arena corrente permanent.
+        void* recycled=root->alloc(sizeof(GameSystem),4);
+        int result=sGameInitProbeStatus;
+        if(!recycled||reinterpret_cast<uintptr_t>(recycled)!=address)result=5;
+        root->free(recycled);
+        GalaxyDestroyBootProbeArenas();
+        if(NebulaArena::root()||NebulaArena::current()||Arenas::permanent()||
+           Arenas::game()||Arenas::scene()||Arenas::sceneFiles())result=4;
+        GalaxyGameEntryComplete(result);
+    }
+#endif
+
+    pGameSystem->drawFrame();''')
+    text=one(text,'''    pHost->mods_start(pHost->user);
+    Frame::registerPipelineList();
+    mObjHolder = new GameSystemObjHolder();''','''    pHost->mods_start(pHost->user);
+    Frame::registerPipelineList();
+#if defined(GALAXY_NATIVE_GAME_ENTRY_TEST)
+    if(GalaxyGameInitCheckpoint && GalaxyGameEntryComplete){
+        // Entrambe le chiamate originali sopra sono gia' avvenute.
+        // Il primo archive obbligatorio viene montato dal costruttore
+        // successivo; non simulare l'asset o inizializzare a meta'.
+        const auto* root=NebulaArena::root();
+        const auto* permanent=Arenas::permanent();
+        const auto* game=Arenas::game();
+        const bool valid=SingletonHolder<GameSystem>::get()==this&&root&&permanent&&game&&
+            NebulaArena::findFromRoot(this)==root&&NebulaArena::current()==permanent&&
+            !mSpine&&!mSequenceDirector&&!mErrorWatcher&&!mFontHolder&&!mObjHolder&&
+            !mSceneController&&!mHomeButtonLayout&&!mSystemWipeHolder&&
+            !mIsExecuteLoadSystemArchive&&!mWasSceneHeld&&!mIsSceneResumed;
+        sGameInitProbeStatus=GalaxyGameInitCheckpoint(valid?0:1,this,root,permanent,game);
+        return;
+    }
+#endif
+    mObjHolder = new GameSystemObjHolder();''')
     return text
 
 def stage_arenas(text):
