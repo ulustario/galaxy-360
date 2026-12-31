@@ -53,6 +53,38 @@ int fail(const char* reason,int code=1){
     return code;
 }
 bool make_pack(){
+#if defined(GALAXY_NATIVE_GAME_ARCHIVE_HOST_TEST)
+    // Invented payloads only: retain prior Dir/probe.dat and a tiny
+    // structurally valid folder archive with one invented marker.
+    struct N{const char* name;const char* path;U64 pos,size;U32 parent,flags,first,children;};
+    constexpr U64 archive_pos=data_pos+payload_size;
+    const N nodes[]={
+        {"","",data_pos,payload_size+32,0,1,1,2},
+        {"Dir","Dir",data_pos,payload_size,0,1,3,1},
+        {"NebulaData","NebulaData",archive_pos,32,0,1,4,1},
+        {"probe.dat","Dir/probe.dat",data_pos,payload_size,1,0,0,0},
+        {"ErrorMessageArchive","NebulaData/ErrorMessageArchive",archive_pos,32,2,3,5,1},
+        {"marker.bin","NebulaData/ErrorMessageArchive/marker.bin",archive_pos,32,4,0,0,0}
+    };
+    constexpr unsigned count=sizeof(nodes)/sizeof(nodes[0]);
+    std::string names;std::array<U32,count> offsets{};
+    std::array<std::pair<U64,U32>,count> keys{};
+    for(unsigned i=0;i<count;++i){offsets[i]=U32(names.size());names+=nodes[i].name;names+='\0';keys[i]={hash(nodes[i].path),i};}
+    std::sort(keys.begin(),keys.end());
+    const U64 ix=archive_pos+32;
+    std::vector<U8> bytes(ix+count*56+names.size());
+    auto* h=bytes.data();std::memcpy(h,"NBSTORE\0",8);p32(h+8,18);p32(h+12,count);
+    p64(h+16,ix);p64(h+24,ix+count*40);p64(h+32,ix+count*56);p64(h+40,names.size());
+    std::memcpy(h+48,"RMGE01",6);h[55]=1;
+    auto* idx=h+ix;
+    for(unsigned i=0;i<count;++i){
+        const auto& n=nodes[i];node(idx+i*40,n.pos,n.size,offsets[i],n.parent,n.flags,n.first,n.children);
+        p64(idx+count*40+i*16,keys[i].first);p32(idx+count*40+i*16+8,keys[i].second);
+    }
+    std::memcpy(idx+count*56,names.data(),names.size());
+    for(unsigned i=0;i<payload_size;++i)bytes[data_pos+i]=payload(i);
+    for(unsigned i=0;i<32;++i)bytes[archive_pos+i]=U8(i^0xa7);
+#else
     const std::string names=std::string("\0Dir\0",5)+"probe.dat"+'\0';
     const U64 ix=data_pos+payload_size;
     std::vector<U8> bytes(ix+3*40+3*16+names.size());
@@ -68,6 +100,7 @@ bool make_pack(){
     for(unsigned n=0;n<3;n++){p64(idx+120+n*16,keys[n].first);p32(idx+128+n*16,keys[n].second);}
     std::memcpy(idx+168,names.data(),names.size());
     for(unsigned n=0;n<payload_size;n++)bytes[data_pos+n]=payload(n);
+#endif
     std::ofstream out(pak,std::ios::binary|std::ios::trunc);
     out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
     out.close();return bool(out);
@@ -256,6 +289,27 @@ extern "C" int GalaxyGameInitCheckpoint(int status,const void* instance,const vo
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_ARCHIVE_HOST_TEST)
+extern "C" int GalaxyGameArchiveCheckpoint(int status,const void* instance,const void* root,
+    const void* permanent,const void* holder,const void* archive,const void* payload){
+    if(status||entry_checkpoint_seen||!instance||!root||!permanent||!holder||!archive||!payload||
+       !init_events_valid||init_event_count!=2)return fail("GameSystem actual archive/holder",36);
+    entry_checkpoint_seen=true;
+    const auto now=galaxy360::arena::stats();
+    const auto* data=static_cast<const U8*>(payload);
+    for(unsigned i=0;i<32;++i)if(data[i]!=U8(i^0xa7))return fail("actual archive marker bytes",37);
+    if(now.regions!=entry_before.regions+3||
+       now.reserved!=entry_before.reserved+3*galaxy360::arena::span_bytes||
+       now.committed!=entry_before.committed+2*1024*1024||
+       now.failures!=entry_before.failures)return fail("GameSystem archive arena baseline",38);
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_ARCHIVE_HOLDER register=1 rename=1 archive=1 marker_bytes=32 regions=3 committed_delta=2097152");
+#else
+    std::puts("GALAXY_GAME_ARCHIVE_HOLDER register=1 rename=1 archive=1 marker_bytes=32 regions=3 committed_delta=2097152");
+#endif
+    return 0;
+}
+#endif
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean) __attribute__((noreturn));
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     const auto after=galaxy360::arena::stats();
@@ -266,7 +320,13 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
-#if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_ARCHIVE_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_ARCHIVE_HOLDER PASS: actual GameSystemObjHolder constructor, registry, archive and bytes, reverse cleanup; before font");
+#else
+    std::puts("GALAXY_NATIVE_GAME_ARCHIVE_HOLDER_HOST PASS: actual GameSystemObjHolder constructor, registry, archive and bytes, reverse cleanup; before font");
+#endif
+#elif defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_INIT_PREFIX PASS: actual GameSystem::init, mods_start, optional pipeline missing, singleton destructor, arenas/host cleanup; before mandatory archive");
 #else
