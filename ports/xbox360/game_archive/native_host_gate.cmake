@@ -12,23 +12,45 @@ function(galaxy_add_native_host_gate nebula)
     endif()
     # Host uses its own CRT / C++20. Only the game archive is symbol-isolated.
     set_source_files_properties("${host}" PROPERTIES COMPILE_DEFINITIONS "main=galaxy_native_host_main")
-    set(target galaxy_native_host_missing_data_test)
-    add_executable("${target}" "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/native_host_missing_data.cpp"
-        "${host}" "${nebula}/tools/test_driver/run_options.cpp"
+    # Due gate distinti, stessi provider host realmente compilati una volta.
+    add_library(galaxy_native_host_common OBJECT
+        "${nebula}/tools/test_driver/run_options.cpp"
         "${rt}/mod_plugins.cpp" "${rt}/luma.cpp" "${rt}/mods.cpp"
         "${rt}/texture_categories.cpp" "${rt}/dolphin_pack.cpp" "${rt}/mod_xml.cpp"
         "${rt}/atomic_file.cpp" "${rt}/save_files.cpp" "${rt}/asset_store_x360.cpp"
         "${rt}/crash_report.cpp" "${rt}/discord_presence.cpp"
         "${rt}/mii_import.cpp" "${rt}/mii_formats.cpp" "${rt}/pointer_control.cpp"
         "${repo}/ports/xbox360/arena_memory_x360.cpp")
-    target_compile_features("${target}" PRIVATE cxx_std_20)
-    target_compile_definitions("${target}" PRIVATE NEBULA_XBOX360=1 NEBULA_RELEASE=1 NEBULA_VERSION="2.0.1")
-    target_compile_options("${target}" PRIVATE -fno-fast-math -ffp-contract=off -fno-lto)
-    target_include_directories("${target}" PRIVATE "${native}/include" "${nebula}/runtime/include"
+    target_compile_features(galaxy_native_host_common PRIVATE cxx_std_20)
+    target_compile_definitions(galaxy_native_host_common PRIVATE NEBULA_XBOX360=1 NEBULA_RELEASE=1 NEBULA_VERSION="2.0.1")
+    target_compile_options(galaxy_native_host_common PRIVATE -fno-fast-math -ffp-contract=off -fno-lto)
+    target_include_directories(galaxy_native_host_common PRIVATE "${native}/include" "${nebula}/runtime/include"
         "${rt}" "${repo}/ports/xbox360")
-    set(archive "${CMAKE_CURRENT_BINARY_DIR}/galaxy_full_game_attach_test.game.isolated.a")
-    add_dependencies("${target}" galaxy_full_game_attach_test_isolated_game)
-    target_link_libraries("${target}" PRIVATE "-Wl,--whole-archive" "${archive}" "-Wl,--no-whole-archive")
-    set_property(TARGET "${target}" APPEND PROPERTY LINK_DEPENDS "${archive}")
-    xsdk_add_xex("${target}" NAME "Galaxy genuine native host missing data regression")
+    set(targets galaxy_native_host_missing_data_test)
+    if(GALAXY_NATIVE_HOST_POSITIVE_GATE)
+        list(APPEND targets galaxy_native_host_positive_test)
+    endif()
+    foreach(target IN LISTS targets)
+        if(target STREQUAL "galaxy_native_host_positive_test")
+            set(probe "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/native_host_positive.cpp")
+            set(title "Galaxy genuine native host synthetic positive attach")
+        else()
+            set(probe "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/native_host_missing_data.cpp")
+            set(title "Galaxy genuine native host missing data regression")
+        endif()
+        add_executable("${target}" "${probe}" "${host}" $<TARGET_OBJECTS:galaxy_native_host_common>)
+        target_compile_features("${target}" PRIVATE cxx_std_20)
+        target_compile_definitions("${target}" PRIVATE NEBULA_XBOX360=1 NEBULA_RELEASE=1 NEBULA_VERSION="2.0.1")
+        target_compile_options("${target}" PRIVATE -fno-fast-math -ffp-contract=off -fno-lto)
+        target_include_directories("${target}" PRIVATE "${native}/include" "${nebula}/runtime/include"
+            "${rt}" "${repo}/ports/xbox360")
+        if(target STREQUAL "galaxy_native_host_positive_test")
+            target_compile_definitions("${target}" PRIVATE GALAXY_NATIVE_HOST_POSITIVE_TEST=1)
+        endif()
+        set(archive "${CMAKE_CURRENT_BINARY_DIR}/galaxy_full_game_attach_test.game.isolated.a")
+        add_dependencies("${target}" galaxy_full_game_attach_test_isolated_game)
+        target_link_libraries("${target}" PRIVATE "-Wl,--whole-archive" "${archive}" "-Wl,--no-whole-archive")
+        set_property(TARGET "${target}" APPEND PROPERTY LINK_DEPENDS "${archive}")
+        xsdk_add_xex("${target}" NAME "${title}")
+    endforeach()
 endfunction()
