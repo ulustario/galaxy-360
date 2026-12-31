@@ -75,6 +75,15 @@ bool audio_init_checkpoint_seen=false;
 bool audio_nerve_checkpoint_seen=false;
 #ifdef GALAXY_NATIVE_GAME_BOOT_SCENE_HOST_TEST
 bool boot_scene_loaded=false,boot_scene_released=false;
+#ifdef GALAXY_NATIVE_GAME_BOOT_START_HOST_TEST
+bool boot_start_seen=false;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_FONTS_HOST_TEST
+bool system_fonts_seen=false;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST
+bool system_particle_seen=false;
+#endif
+#endif
+#endif
 #endif
 #endif
 #endif
@@ -170,6 +179,12 @@ bool make_pack(){
         ,{},{}
 #if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
         ,{},{},{},{},{},{},{},{},{},{}
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_FONTS_HOST_TEST
+        ,{},{},{},{},{},{},{}
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST
+        ,{},{},{},{},{}
+#endif
+#endif
 #endif
 #endif
 #else
@@ -206,7 +221,15 @@ bool make_pack(){
     constexpr unsigned count=sizeof(nodes)/sizeof(nodes[0]);
 #if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
 #if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_FONTS_HOST_TEST
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST
+    static_assert(count==41);
+#else
+    static_assert(count==36);
+#endif
+#else
     static_assert(count==29);
+#endif
 #else
     static_assert(count==19);
 #endif
@@ -236,6 +259,26 @@ bool make_pack(){
     nodes[26]={"probe.bmt","AudioRes/Info/JaiMe/probe.bmt",me_table_pos,me_table_size,0,0,0,0};
     nodes[27]={"probe.bct","AudioRes/SpkRes/SpkRes/probe.bct",spk_table_pos,spk_table_size,0,0,0,0};
     nodes[28]={"probe.csw","AudioRes/SpkRes/SpkRes/probe.csw",spk_wave_pos,spk_wave_size,0,0,0,0};
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_FONTS_HOST_TEST
+    constexpr U64 system_fonts_pos=meta_end,system_fonts_size=5*font_size;
+    nodes[0].size+=system_fonts_size;
+    nodes[29]={"LayoutData","LayoutData",system_fonts_pos,system_fonts_size,0,1,0,0};
+    nodes[30]={"Font","LayoutData/Font",system_fonts_pos,system_fonts_size,0,3,0,0};
+    const char* fontNames[]={"MessageFont26.brfnt","PictureFont.brfnt","MenuFont64.brfnt","NumberFont.brfnt","CinemaFont26.brfnt"};
+    const char* fontPaths[]={"LayoutData/Font/MessageFont26.brfnt","LayoutData/Font/PictureFont.brfnt","LayoutData/Font/MenuFont64.brfnt","LayoutData/Font/NumberFont.brfnt","LayoutData/Font/CinemaFont26.brfnt"};
+    for(unsigned i=0;i<5;++i)nodes[31+i]={fontNames[i],fontPaths[i],system_fonts_pos+i*font_size,font_size,0,0,0,0};
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST
+    constexpr U64 particle_pos=system_fonts_pos+system_fonts_size,particle_size=32,particle_table_size=64;
+    constexpr U64 particle_names_pos=particle_pos+particle_size,particle_effects_pos=particle_names_pos+particle_table_size;
+    constexpr U64 particle_total=particle_size+2*particle_table_size;
+    nodes[0].size+=particle_total;
+    nodes[36]={"ParticleData","ParticleData",particle_pos,particle_total,0,1,0,0};
+    nodes[37]={"Effect","ParticleData/Effect",particle_pos,particle_total,0,3,0,0};
+    nodes[38]={"Particles.jpc","ParticleData/Effect/Particles.jpc",particle_pos,particle_size,0,0,0,0};
+    nodes[39]={"ParticleNames.bcsv","ParticleData/Effect/ParticleNames.bcsv",particle_names_pos,particle_table_size,0,0,0,0};
+    nodes[40]={"AutoEffectList.bcsv","ParticleData/Effect/AutoEffectList.bcsv",particle_effects_pos,particle_table_size,0,0,0,0};
+#endif
+#endif
     // Ricostruzione breadth-first esatta dei record del vero NBSTORE.
     std::array<N,count> ordered{};std::array<bool,count> used{};
     ordered[0]=nodes[0];used[0]=true;unsigned next=1;
@@ -258,7 +301,15 @@ bool make_pack(){
     std::sort(keys.begin(),keys.end());
 #if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
 #if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_FONTS_HOST_TEST
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST
+    const U64 ix=meta_end+system_fonts_size+particle_total;
+#else
+    const U64 ix=meta_end+system_fonts_size;
+#endif
+#else
     const U64 ix=meta_end;
+#endif
 #else
     const U64 ix=sound_pos+sound_size;
 #endif
@@ -310,6 +361,28 @@ bool make_pack(){
     std::memcpy(bytes.data()+me_table_pos,meTable.data(),meTable.size());
     std::memcpy(bytes.data()+spk_table_pos,spkTable.data(),spkTable.size());
     std::memcpy(bytes.data()+spk_wave_pos,spkWave.data(),spkWave.size());
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_FONTS_HOST_TEST
+    // Cinque piccole font sintetiche distinte, derivate dalla fixture originale inventata.
+    auto le32=[](const U8* b){return U32(b[0])|(U32(b[1])<<8)|(U32(b[2])<<16)|(U32(b[3])<<24);};
+    for(unsigned i=0;i<5;++i){
+        auto* raw=bytes.data()+system_fonts_pos+i*font_size;
+        std::memcpy(raw,galaxy_nfnt_fixture,font_size);
+        const auto glyphs=le32(raw+56),sheets=le32(raw+60);
+        raw[glyphs+18]=U8(2+i); // advance di A originale ma diverso per ogni font
+        p64(raw+sheets+32,0x1020304050607080ull+i+1);
+        p64(raw+sheets+40,0x8877665544332211ull+i+1);
+    }
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST
+    // Canonical empty ParticleIr writer and two empty one-column TableIr.
+    auto* nptc=bytes.data()+particle_pos;p32(nptc,0x4354504eU);p32(nptc+4,1);p32(nptc+16,32);p32(nptc+20,32);
+    auto tableEmpty=[&](U64 at,const char* name){
+        auto* raw=bytes.data()+at;std::memcpy(raw,"NTBL",4);p32(raw+8,1);p32(raw+12,44);p32(raw+16,44);p32(raw+20,1);
+        U32 h=0;for(;*name;++name)h=h*31+U8(*name);
+        p32(raw+32,h);p32(raw+36,0xffffffffU);raw[40]=3;raw[41]=32;
+    };
+    tableEmpty(particle_names_pos,"name");tableEmpty(particle_effects_pos,"GroupName");
+#endif
+#endif
 #endif
 #endif
 #endif
@@ -724,6 +797,54 @@ extern "C" int GalaxyGameBootSceneCheckpoint(int status,const void* instance,U32
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_BOOT_START_HOST_TEST)
+extern "C" int GalaxyGameBootStartCheckpoint(int status,const void* instance){
+    const auto now=galaxy360::arena::stats();
+    if(status||!instance||boot_start_seen||!boot_scene_loaded||boot_scene_released||
+       now.regions!=entry_before.regions+7||now.reserved!=entry_before.reserved+7*galaxy360::arena::game_span_bytes||
+       now.failures!=entry_before.failures)
+        return fail("Original Boot start and waiting tick (archive pending)",61);
+    boot_start_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_BOOT_START progress=Boot controller=Normal wait_tick=1 archive_requested=1 archive_loaded=0 title=0");
+#else
+    std::puts("GALAXY_GAME_BOOT_START progress=Boot controller=Normal wait_tick=1 archive_requested=1 archive_loaded=0 title=0");
+#endif
+    return 0;
+}
+#endif
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_FONTS_HOST_TEST)
+extern "C" int GalaxyGameSystemFontsCheckpoint(int status,const void* instance,U32 count){
+    const auto now=galaxy360::arena::stats();
+    if(status||!instance||count!=5||system_fonts_seen||!boot_start_seen||!boot_scene_loaded||boot_scene_released||
+       now.regions!=entry_before.regions+7||now.reserved!=entry_before.reserved+7*galaxy360::arena::game_span_bytes||
+       now.failures!=entry_before.failures)
+        return fail("Original SystemArchive font-only prefix",63);
+    system_fonts_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_SYSTEM_FONTS real=5 bytes_each=2208 distinct=5 native_copy=1 embedded_retired=1 archive_complete=0");
+#else
+    std::puts("GALAXY_GAME_SYSTEM_FONTS real=5 bytes_each=2208 distinct=5 native_copy=1 embedded_retired=1 archive_complete=0");
+#endif
+    return 0;
+}
+#endif
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST)
+extern "C" int GalaxyGameSystemParticleCheckpoint(int status,const void* instance){
+    const auto now=galaxy360::arena::stats();
+    if(status||!instance||system_particle_seen||!system_fonts_seen||!boot_scene_loaded||boot_scene_released||
+       now.regions!=entry_before.regions+7||now.reserved!=entry_before.reserved+7*galaxy360::arena::game_span_bytes||
+       now.failures!=entry_before.failures)
+        return fail("Original ParticleResourceHolder prefix",65);
+    system_particle_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_SYSTEM_PARTICLE nptc=32 resources=0 textures=0 tables=2 native_copy=1 missing_lookup=1 archive_complete=0");
+#else
+    std::puts("GALAXY_GAME_SYSTEM_PARTICLE nptc=32 resources=0 textures=0 tables=2 native_copy=1 missing_lookup=1 archive_complete=0");
+#endif
+    return 0;
+}
+#endif
 #if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
 extern "C" int GalaxyGameAudioInitCheckpoint(int status,const void* instance,U32 ticks){
     const auto now=galaxy360::arena::stats();
@@ -772,6 +893,15 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     if(!audio_nerve_checkpoint_seen)status=58;
 #ifdef GALAXY_NATIVE_GAME_BOOT_SCENE_HOST_TEST
     if(!boot_scene_loaded||!boot_scene_released)status=60;
+#ifdef GALAXY_NATIVE_GAME_BOOT_START_HOST_TEST
+    if(!boot_start_seen)status=62;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_FONTS_HOST_TEST
+    if(!system_fonts_seen)status=64;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST
+    if(!system_particle_seen)status=66;
+#endif
+#endif
+#endif
 #endif
 #endif
 #endif
@@ -781,6 +911,27 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_SYSTEM_PARTICLE PASS: original particle holder with empty cooked data and two native tables, partial archive");
+#else
+    std::puts("GALAXY_NATIVE_GAME_SYSTEM_PARTICLE_HOST PASS: original particle holder with empty cooked data and two native tables, partial archive");
+#endif
+#endif
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_FONTS_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_SYSTEM_FONTS PASS: actual first Archive initialization instruction only, no completed archive");
+#else
+    std::puts("GALAXY_NATIVE_GAME_SYSTEM_FONTS_HOST PASS: actual first Archive initialization instruction only, no completed archive");
+#endif
+#endif
+#if defined(GALAXY_NATIVE_GAME_BOOT_START_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_BOOT_START PASS: original scene start and waiting tick, archive requested not loaded");
+#else
+    std::puts("GALAXY_NATIVE_GAME_BOOT_START_HOST PASS: original scene start and waiting tick, archive requested not loaded");
+#endif
+#endif
 #if defined(GALAXY_NATIVE_GAME_BOOT_SCENE_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_BOOT_SCENE PASS: original scene ready, ownership and teardown, no system archive or title");
