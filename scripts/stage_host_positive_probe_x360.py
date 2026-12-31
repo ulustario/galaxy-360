@@ -12,6 +12,9 @@ def stage(text):
     text=one(text,'#include <nebula_game_api.h>','''#include <nebula_game_api.h>
 #if defined(GALAXY_NATIVE_HOST_POSITIVE_TEST)
 extern "C" int GalaxyVerifyNativeHostServices(const NebulaHostServices*);
+#endif
+#if defined(GALAXY_NATIVE_GAME_ENTRY_HOST_TEST)
+extern "C" void GalaxyFinishGameEntryHost(int,int) __attribute__((noreturn));
 #endif''')
     text=one(text,'''                    ready_.wait(lock, [this] { return !jobs_.empty(); });
                     job = std::move(jobs_.front());''','''#if defined(GALAXY_NATIVE_HOST_POSITIVE_TEST)
@@ -63,6 +66,14 @@ private:
 #if defined(GALAXY_NATIVE_HOST_POSITIVE_TEST)
     // Attach originale riuscito; servizio vero, prima di audio/game thread.
     const int probe_result=GalaxyVerifyNativeHostServices(&services);
+#if defined(GALAXY_NATIVE_GAME_ENTRY_HOST_TEST)
+    if(probe_result==0){
+        // Il vero export chiama il vero nebula_game_main. Il gate termina
+        // nel checkpoint preasset, non finge di avere avviato il titolo.
+        boot_mark("game entry probe");
+        gModule.run();
+    }
+#endif
     gFs.stop_for_probe();
     const bool drained=gSavesPending.load(std::memory_order_acquire)==0;
     // load(nullptr,0) termina il vero store e rifiuta l'immagine invalida,
@@ -72,6 +83,18 @@ private:
     return probe_result;
 #endif
 #if !defined(NEBULA_HOST_RENDERER)''')
+    text=one(text,'''int main(int argc, char** argv) {''','''#if defined(GALAXY_NATIVE_GAME_ENTRY_HOST_TEST)
+extern "C" void GalaxyGameEntryComplete(int result) __attribute__((noreturn));
+extern "C" void GalaxyGameEntryComplete(int result) {
+    // Il gioco ha gia' rilasciato le sue arene; completare i servizi veri
+    // del thread host e chiudere lo store prima della rimozione fixture.
+    gFs.stop_for_probe();
+    const bool drained=gSavesPending.load(std::memory_order_acquire)==0;
+    const bool closed=!gPak.store.load(nullptr,0)&&!gPak.store.entry(0)&&gPak.store.game_id().empty();
+    GalaxyFinishGameEntryHost(result,drained&&closed?1:0);
+}
+#endif
+int main(int argc, char** argv) {''')
     return text
 
 if __name__=="__main__":
