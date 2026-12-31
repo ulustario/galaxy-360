@@ -65,6 +65,7 @@ def main():
     parser.add_argument("--native-game-archive", action="store_true", help="Actual mandatory archive mount and object holder before font")
     parser.add_argument("--native-game-font", action="store_true", help="Actual embedded NFNT holder with invented font fixture")
     parser.add_argument("--material-pack", type=pathlib.Path, help="Try real Frame GPU gate with verified native pack")
+    parser.add_argument("--glyph-pack", type=pathlib.Path, help="Try actual CharWriter glyph GPU gate with verified native pack")
     parser.add_argument("--compiler-launcher", default="", help="Optional verified local C/C++ cache launcher; empty means direct compiler")
     a = parser.parse_args()
     if a.native_host_positive and not a.native_host:
@@ -77,6 +78,8 @@ def main():
         parser.error("--native-game-archive requires --native-game-init")
     if a.native_game_font and not a.native_game_archive:
         parser.error("--native-game-font requires --native-game-archive")
+    if a.glyph_pack and not a.native_game_font:
+        parser.error("--glyph-pack requires --native-game-font shared synthetic NFNT")
     if a.compiler_launcher:
         launcher=pathlib.Path(a.compiler_launcher)
         if not launcher.is_absolute() or not launcher.is_file() or not os.access(launcher,os.X_OK):
@@ -118,7 +121,7 @@ def main():
         fixture=build/"synthetic-nfnt"/"MessageFont26.brfnt"
         run(sys.executable, ROOT/"ports/xbox360/nfnt/generate_nfnt_fixture.py","--out",fixture)
         raw=fixture.read_bytes()
-        if len(raw)!=2208 or raw[:4]!=b"NFNT":
+        if len(raw)!=2208 or raw[:4]!=b"NFNT" or hashlib.sha256(raw).hexdigest()!="1aa00d332776fe88f3711c74353f30d6669703123419338d7121be7233baaafe":
             raise ValueError("Unexpected synthetic NFNT fixture shape")
         header="#pragma once\ninline constexpr unsigned char galaxy_nfnt_fixture[]={\n"+",".join(str(x) for x in raw)+"};\n"
         (build/"galaxy_nfnt_fixture.hpp").write_text(header)
@@ -128,7 +131,7 @@ def main():
         run(host_test,fixture,env={**os.environ,"ASAN_OPTIONS":"detect_leaks=0"})
     if a.native_game_entry:
         run(sys.executable, ROOT/"scripts/stage_game_entry_probe_x360.py", "--tree", source)
-    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False):
+    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False,glyph_pack=""):
         run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
         f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", f"-DV4X_ROOT={a.v4x.resolve()}",
         f"-DCMAKE_TOOLCHAIN_FILE={a.xsdk.resolve()/'cmake/xsdk.cmake'}",
@@ -144,7 +147,7 @@ def main():
         f"-DGALAXY_NATIVE_GAME_INIT_GATE={'ON' if game_init else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_ARCHIVE_GATE={'ON' if game_archive else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_FONT_GATE={'ON' if game_font else 'OFF'}",
-        f"-DGALAXY_MATERIAL_PACK={pack}")
+        f"-DGALAXY_MATERIAL_PACK={pack}", f"-DGALAXY_GLYPH_PACK={glyph_pack}")
     configure()
     run("cmake", "--build", build, "--target", "galaxy_raw_game", "--parallel", "4", "--", "-k", "0")
     archive = build/"libgalaxy_raw_game.a"
@@ -340,6 +343,25 @@ def main():
                 ["GALAXY_GAME_NFNT_HOLDER bytes=2208 glyphs=2 pages=2 sheet=16x8 raw_unchanged=1 second_copy=1 truncated_rejected=1 committed_delta=2097152",
                  "GALAXY_NATIVE_GAME_NFNT_HOLDER PASS"])
         attempt("native-game-nfnt-holder",game_font_gate)
+    if a.glyph_pack:
+        def glyph_gpu_gate():
+            pack=a.glyph_pack.resolve()
+            if not all((pack/name).is_file() for name in ("galaxy_glyph_bundle.c",
+                        "galaxy_glyph_bundle.h","glyph_manifest.json","bundle_verified.txt")):
+                raise ValueError("Verified native glyph pack unavailable")
+            manifest=json.loads((pack/"glyph_manifest.json").read_text())
+            if (not isinstance(manifest,list) or len(manifest)!=2 or
+                [(row.get("stage"),row.get("bindings"),row.get("offsets")) for row in manifest]!=
+                [("vert",[0],list(range(0,112,16))),("frag",[1,2],[0,16,32])] or
+                any(not all(re.fullmatch(r"[0-9a-f]{64}",row.get(k,"")) for k in ("spirv_sha256","xenos_sha256")) for row in manifest)):
+                raise ValueError("Glyph shader pack not native/complete")
+            # Keep all previous gates independent of a glyph configure/link failure.
+            configure(glyph_pack=pack)
+            build_gate("nfnt-gpu","galaxy_nfnt_gpu_test",
+                ["GALAXY_NFNT_GPU PASS","GALAXY_MATERIAL_BUNDLE entries=2 matched=2",
+                 "GALAXY_NFNT_GPU checked=4096 errors=0 ppm=1 runtime_compiled=0 runtime_read=0"],
+                "ports/xbox360/material_bridge/font_probe/test_glyph_gpu.ps1")
+        attempt("nfnt-gpu",glyph_gpu_gate)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         out.write("matrix="+json.dumps({"include":finished},separators=(",",":"))+"\n")
     return 1 if failed else 0

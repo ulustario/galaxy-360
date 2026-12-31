@@ -227,6 +227,33 @@ jobs:
           path: ${{ runner.temp }}/galaxy-material-bundle/
           retention-days: 7
           if-no-files-found: error
+      - name: Compila due shader glifi sintetici e bundle Xenos
+        id: glyph-pack
+        if: steps.material-tools.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/galaxy-gate-logs"
+          python3 ports/xbox360/material_bridge/font_probe/compile_glyph_shaders.py \
+            --dxc "$RUNNER_TEMP/galaxy-dxc/bin/dxc" --spirv-val /usr/bin/spirv-val --spirv-dis /usr/bin/spirv-dis \
+            --xsdk "$RUNNER_TEMP/xsdk" --v4x "$RUNNER_TEMP/v4x" --out "$RUNNER_TEMP/galaxy-glyph-bundle" \
+            2>&1 | tee "$RUNNER_TEMP/galaxy-gate-logs/glyph-pack.log"
+          grep -Fq 'GALAXY_GLYPH_XOST PASS' "$RUNNER_TEMP/galaxy-gate-logs/glyph-pack.log"
+          nm_check="$RUNNER_TEMP/galaxy-glyph-bundle/bundle.o"
+          gcc -std=gnu17 -Wall -Wextra -Werror -I"$RUNNER_TEMP/v4x/include" -I"$RUNNER_TEMP/v4x/third_party/vulkan-headers/include" \
+            -c "$RUNNER_TEMP/galaxy-glyph-bundle/galaxy_glyph_bundle.c" -o "$nm_check"
+          nm -g "$nm_check" | grep ' D v4x_shader_bundle$'
+          rm "$nm_check"
+          printf 'native glyph bundle, default symbol verified\n' > "$RUNNER_TEMP/galaxy-glyph-bundle/bundle_verified.txt"
+      - name: Conserva bundle glifi sintetico (artifact, non cache)
+        if: steps.glyph-pack.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: galaxy-glyph-bundle
+          path: ${{ runner.temp }}/galaxy-glyph-bundle/
+          retention-days: 7
+          if-no-files-found: error
       - name: Ripristina SDL-xenon statico audio pinned
         id: sdl-cache
         uses: actions/cache/restore@v4
@@ -360,7 +387,7 @@ jobs:
           fi
           echo "enabled=true" >> "$GITHUB_OUTPUT"
           echo "launcher=$controls/launcher.sh" >> "$GITHUB_OUTPUT"
-      - name: Compila archivio completo Game1596 e nove gate indipendenti
+      - name: Compila archivio completo Game1596 e dieci gate indipendenti
         id: full_archive
         if: always() && steps.gates.outcome != 'skipped'
         shell: bash
@@ -372,7 +399,7 @@ jobs:
             --work "$RUNNER_TEMP/galaxy-full-archive" --xsdk "$RUNNER_TEMP/xsdk" --toolchain "$RUNNER_TEMP/xsdk-gcc" \
             --v4x "$RUNNER_TEMP/v4x" --output "$RUNNER_TEMP/galaxy-full-xex" \
             "--compiler-launcher=${{ steps.ccache-enable.outputs.launcher }}" \
-            --native-host --native-host-positive --native-game-entry --native-game-init --native-game-archive --native-game-font --material-pack "$RUNNER_TEMP/galaxy-material-bundle" \
+            --native-host --native-host-positive --native-game-entry --native-game-init --native-game-archive --native-game-font --material-pack "$RUNNER_TEMP/galaxy-material-bundle" --glyph-pack "$RUNNER_TEMP/galaxy-glyph-bundle" \
             2>&1 | tee "$RUNNER_TEMP/galaxy-gate-logs/game-full.log"
           grep -Fq 'GALAXY_GAME_CRT_HOST PASS' "$RUNNER_TEMP/galaxy-gate-logs/game-full.log"
           grep -Fq 'GALAXY_FULL_GAME_PPC_COMPILE PASS' "$RUNNER_TEMP/galaxy-gate-logs/game-full.log"
