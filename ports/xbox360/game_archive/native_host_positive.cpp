@@ -1,0 +1,199 @@
+// Real host positive attach fixture: original synthetic NBSTORE v18 only.
+// No copyrighted game assets, no game main, no mocked service functions.
+#include "arena_memory_x360.hpp"
+#include <nebula_module.h>
+#include <nebula_game_api.h>
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+#ifdef __XSDK__
+#include <xsdk/log.h>
+#endif
+
+int galaxy_native_host_main(int argc,char** argv);
+namespace {
+using U8=std::uint8_t;using U32=std::uint32_t;using U64=std::uint64_t;
+namespace fs=std::filesystem;
+constexpr unsigned payload_size=128;
+constexpr U64 data_pos=128;
+constexpr char root[]="game:/__galaxy_host_positive_probe__";
+constexpr char pak[]="game:/__galaxy_host_positive_probe__/fixture.pak";
+constexpr char saves[]="game:/__galaxy_host_positive_probe__/save";
+constexpr char save_name[]="probe-save.bin";
+constexpr U8 payload(unsigned n){return U8(n^0x5a);}
+void p32(U8* p,U32 x){for(unsigned i=0;i<4;i++){p[i]=U8(x);x>>=8;}}
+void p64(U8* p,U64 x){for(unsigned i=0;i<8;i++){p[i]=U8(x);x>>=8;}}
+U64 hash(const char* s){U64 h=0xcbf29ce484222325ull;for(;*s;s++){unsigned char c=*s;if(c>='A'&&c<='Z')c+='a'-'A';h=(h^c)*0x100000001b3ull;}return h;}
+void node(U8* p,U64 pos,U64 size,U32 name,U32 parent,U32 flags,U32 first,U32 children){
+    p64(p,pos);p64(p+8,size);p32(p+16,name);p32(p+20,parent);p32(p+24,flags);p32(p+28,first);p32(p+32,children);
+}
+int fail(const char* reason,int code=1){
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_HOST_POSITIVE FAIL: %s",reason);
+#else
+    std::printf("GALAXY_NATIVE_HOST_POSITIVE FAIL: %s\n",reason);
+#endif
+    return code;
+}
+bool make_pack(){
+    const std::string names=std::string("\0Dir\0",5)+"probe.dat"+'\0';
+    const U64 ix=data_pos+payload_size;
+    std::vector<U8> bytes(ix+3*40+3*16+names.size());
+    auto* h=bytes.data();std::memcpy(h,"NBSTORE\0",8);p32(h+8,18);p32(h+12,3);
+    p64(h+16,ix);p64(h+24,ix+120);p64(h+32,ix+168);p64(h+40,names.size());
+    // Regione formale richiesta dal vero open_pak. Il payload e' inventato.
+    std::memcpy(h+48,"RMGE01",6);h[55]=1;
+    auto* idx=h+ix;node(idx,data_pos,payload_size,0,0,1,1,1);
+    node(idx+40,data_pos,payload_size,1,0,1,2,1);
+    node(idx+80,data_pos,payload_size,5,1,0,0,0);
+    std::array<std::pair<U64,U32>,3> keys{{{hash(""),0},{hash("Dir"),1},{hash("Dir/probe.dat"),2}}};
+    std::sort(keys.begin(),keys.end());
+    for(unsigned n=0;n<3;n++){p64(idx+120+n*16,keys[n].first);p32(idx+128+n*16,keys[n].second);}
+    std::memcpy(idx+168,names.data(),names.size());
+    for(unsigned n=0;n<payload_size;n++)bytes[data_pos+n]=payload(n);
+    std::ofstream out(pak,std::ios::binary|std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
+    out.close();return bool(out);
+}
+bool all_payload(const U8* p){if(!p)return false;for(unsigned n=0;n<payload_size;n++)if(p[n]!=payload(n))return false;return true;}
+struct VmGuard {
+    const NebulaHostServices* s;void* p;
+    ~VmGuard(){if(p)s->memory_release(s->user,p,8192);}
+};
+struct PrivateGuard {
+    const NebulaHostServices* s;void* p;
+    ~PrivateGuard(){if(p)s->asset_unmap(s->user,p,payload_size);}
+};
+int save_op(const NebulaHostServices* s,U32 op,const char* name,void* data,U32 size,U32* length=nullptr){
+    int32_t status=NEBULA_SAVE_PENDING;
+    const NebulaSaveRequest request{op,name,data,size,length,&status};
+    s->save_request(s->user,&request);
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+    int32_t result;
+    while((result=__atomic_load_n(&status,__ATOMIC_ACQUIRE))==NEBULA_SAVE_PENDING){
+        if(std::chrono::steady_clock::now()>=deadline){
+            // Non lasciare scope/request mentre il vero worker puo' usarli.
+            fail("real asynchronous save deadline",91);std::fflush(stdout);std::_Exit(91);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return result;
+}
+bool clean_fixture(){
+    // Rimuovere solo questi nomi nel contenitore che il wrapper ha creato.
+    std::error_code e;bool ok=true;
+    for(const auto& path:{fs::path(saves)/"RMGE"/"probe-save.bin",fs::path(saves)/"RMGE"/"probe-save.bin.1",
+                         fs::path(saves)/"RMGE"/"probe-save.bin.2",fs::path(saves)/"RMGE",
+                         fs::path(saves),fs::path(pak),fs::path(root)}){
+        fs::remove(path,e);if(e)ok=false;e.clear();
+    }
+    return ok&&!fs::exists(root,e)&&!e;
+}
+}
+
+extern "C" int GalaxyVerifyNativeHostServices(const NebulaHostServices* s){
+    if(!s||nebula_host()!=s||s->version!=NEBULA_GAME_API_VERSION||s->size!=sizeof(*s))
+        return fail("real module attach identity",2);
+    if(!s->game_id||std::strcmp(s->game_id(s->user),"RMGE01")!=0||s->test_frame_step!=nullptr)
+        return fail("synthetic pack region, clock mode",3);
+    if(!s->asset_find||!s->asset_find_game||!s->asset_entry||!s->asset_child||!s->asset_read||
+       !s->asset_map||!s->asset_map_private||!s->asset_unmap)return fail("real asset callbacks",4);
+    NebulaAssetEntry dir{},entry{},other{};
+    if(!s->asset_find(s->user,"/Dir",&dir)||!dir.folder||dir.children!=1||
+       !s->asset_find(s->user,"/DIR/./probe.dat",&entry)||entry.folder||entry.length!=payload_size||
+       entry.position!=data_pos||std::strcmp(entry.name,"probe.dat")!=0||
+       !s->asset_find_game(s->user,"Dir/probe.dat",&other)||other.index!=entry.index||
+       !s->asset_entry(s->user,entry.index,&other)||other.index!=entry.index||
+       !s->asset_child(s->user,dir.index,0,&other)||other.index!=entry.index||
+       s->asset_find(s->user,"Dir/missing",&other)||s->asset_child(s->user,dir.index,1,&other))
+       return fail("real asset index/child lookup",5);
+    std::array<U8,payload_size> read{};
+    if(s->asset_read(s->user,entry.index,0,read.size(),read.data())!=int32_t(read.size())||
+       !all_payload(read.data())||s->asset_read(s->user,entry.index,payload_size-1,2,read.data())!=-1)
+        return fail("bounded actual asset read",6);
+    auto* ro=static_cast<const U8*>(s->asset_map(s->user,entry.index));
+    {
+        PrivateGuard copy{s,s->asset_map_private(s->user,entry.index)};
+        if(!all_payload(ro)||!copy.p||copy.p==ro||!all_payload(static_cast<U8*>(copy.p)))
+            return fail("real readonly/private maps",7);
+        static_cast<U8*>(copy.p)[0]=0xff;
+        if(!all_payload(ro))return fail("private map modified source",8);
+    }
+    if(!s->memory_reserve||!s->memory_commit||!s->memory_decommit||!s->memory_release||
+       !s->heap_alloc||!s->heap_realloc||!s->heap_free)return fail("real memory callbacks",9);
+    const auto before=galaxy360::arena::stats();
+    {
+        VmGuard vm{s,s->memory_reserve(s->user,8192)};
+        if(!vm.p||!s->memory_commit(s->user,vm.p,4096))return fail("real VM reserve/commit",10);
+        auto* p=static_cast<U8*>(vm.p);
+        if(std::any_of(p,p+4096,[](U8 x){return x!=0;}))return fail("VM new page not zero",11);
+        p[0]=0x42;
+        if(!s->memory_commit(s->user,p,8192)||p[0]!=0x42||p[4096]!=0)return fail("VM overlapping commit",12);
+        p[4096]=0x65;s->memory_decommit(s->user,p+4096,4096);
+        if(!s->memory_commit(s->user,p+4096,4096)||p[4096]!=0||p[0]!=0x42)
+            return fail("VM decommit/recommit",13);
+    }
+    const auto after=galaxy360::arena::stats();
+    if(after.reserved!=before.reserved||after.committed!=before.committed||after.regions!=before.regions||
+       after.failures!=before.failures)return fail("VM ownership baseline",14);
+    auto* heap=static_cast<U8*>(s->heap_alloc(s->user,16));
+    if(!heap)return fail("host heap alloc",15);
+    heap[0]=0xa6;auto* grown=static_cast<U8*>(s->heap_realloc(s->user,heap,64));
+    if(!grown){s->heap_free(s->user,heap);return fail("host heap realloc",16);}
+    const bool preserved=grown[0]==0xa6;s->heap_free(s->user,grown);
+    if(!preserved)return fail("host heap content",17);
+    if(!s->clock_ns||!s->calendar_ns||!s->save_request)return fail("real clock/save callbacks",18);
+    const auto clock0=s->clock_ns(s->user);std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    const auto clock1=s->clock_ns(s->user);const auto calendar=s->calendar_ns(s->user);
+    const int64_t unix_local=calendar/1000000000ll+946684800ll;
+    const int64_t unix_now=static_cast<int64_t>(std::time(nullptr));
+    if(!clock0||clock1<=clock0||unix_local<unix_now-86400||unix_local>unix_now+86400)
+        return fail("real monotonic and local calendar clocks",19);
+    U32 length=0;
+    if(save_op(s,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length)!=NEBULA_SAVE_NO_FILE||
+       save_op(s,NEBULA_SAVE_WRITE,save_name,read.data(),read.size())!=NEBULA_SAVE_DONE)
+        return fail("actual asynchronous save create",20);
+    read.fill(0);
+    if(save_op(s,NEBULA_SAVE_READ,save_name,read.data(),1,&length)!=NEBULA_SAVE_TOO_LARGE||length!=payload_size||
+       save_op(s,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length)!=NEBULA_SAVE_DONE||
+       length!=payload_size||!all_payload(read.data()))return fail("actual save read/size",21);
+    read[0]=0x81;
+    if(save_op(s,NEBULA_SAVE_WRITE,save_name,read.data(),read.size())!=NEBULA_SAVE_DONE||
+       save_op(s,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length)!=NEBULA_SAVE_DONE||
+       read[0]!=0x81||save_op(s,NEBULA_SAVE_READ,"probe-save.bin.1",read.data(),read.size(),&length)!=NEBULA_SAVE_DONE||
+       length!=payload_size||!all_payload(read.data())||
+       save_op(s,NEBULA_SAVE_WRITE,"../outside.bin",read.data(),read.size())!=NEBULA_SAVE_FAILED||
+       save_op(s,NEBULA_SAVE_DELETE,save_name,nullptr,0)!=NEBULA_SAVE_DONE||
+       save_op(s,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length)!=NEBULA_SAVE_NO_FILE)
+        return fail("actual save replace/delete/path reject",22);
+    return 0;
+}
+
+int main(){
+    std::error_code e;
+    if(nebula_host()!=nullptr||!fs::create_directory(root,e)||e)return fail("isolated fixture root already exists or unavailable",1);
+    if(!make_pack()){clean_fixture();return fail("synthetic NBSTORE write",1);}
+    char app[]="galaxy_native_host_positive",flag1[]="--pak",flag2[]="--saves";
+    char pak_arg[sizeof(pak)],saves_arg[sizeof(saves)];
+    std::memcpy(pak_arg,pak,sizeof(pak));std::memcpy(saves_arg,saves,sizeof(saves));
+    char* argv[]={app,flag1,pak_arg,flag2,saves_arg,nullptr};
+    const int rc=galaxy_native_host_main(5,argv);
+    const bool clean=clean_fixture();
+    if(rc||!nebula_host()||!clean)return fail("actual host positive return or owned fixture cleanup",rc?rc:23);
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_HOST_POSITIVE PASS: real open_pak/static attach, asset IO/maps, VM/heap, clock, async save, clean teardown; no game main");
+#else
+    std::puts("GALAXY_NATIVE_HOST_POSITIVE_HOST PASS: real open_pak/static attach, asset IO/maps, VM/heap, clock, async save, clean teardown; no game main");
+#endif
+    return 0;
+}
