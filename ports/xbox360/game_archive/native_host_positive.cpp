@@ -160,22 +160,37 @@ extern "C" int GalaxyVerifyNativeHostServices(const NebulaHostServices* s){
     if(!clock0||clock1<=clock0||unix_local<unix_now-86400||unix_local>unix_now+86400)
         return fail("real monotonic and local calendar clocks",19);
     U32 length=0;
-    if(save_op(s,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length)!=NEBULA_SAVE_NO_FILE||
-       save_op(s,NEBULA_SAVE_WRITE,save_name,read.data(),read.size())!=NEBULA_SAVE_DONE)
-        return fail("actual asynchronous save create",20);
+    auto expect_save=[&](const char* label,int expected,U32 op,const char* name,void* data,U32 size,U32* out_length=nullptr){
+        const int actual=save_op(s,op,name,data,size,out_length);
+#ifdef __XSDK__
+        xsdk_log_write("GALAXY_NATIVE_HOST_SAVE %s status=%d expected=%d",label,actual,expected);
+#else
+        std::printf("GALAXY_NATIVE_HOST_SAVE %s status=%d expected=%d\\n",label,actual,expected);
+#endif
+        return actual==expected;
+    };
+    if(!expect_save("initial-missing",NEBULA_SAVE_NO_FILE,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length))
+        return fail("save initial missing",20);
+    if(!expect_save("create",NEBULA_SAVE_DONE,NEBULA_SAVE_WRITE,save_name,read.data(),read.size()))
+        return fail("save create",21);
     read.fill(0);
-    if(save_op(s,NEBULA_SAVE_READ,save_name,read.data(),1,&length)!=NEBULA_SAVE_TOO_LARGE||length!=payload_size||
-       save_op(s,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length)!=NEBULA_SAVE_DONE||
-       length!=payload_size||!all_payload(read.data()))return fail("actual save read/size",21);
+    if(!expect_save("too-small",NEBULA_SAVE_TOO_LARGE,NEBULA_SAVE_READ,save_name,read.data(),1,&length)||length!=payload_size)
+        return fail("save size",22);
+    if(!expect_save("read",NEBULA_SAVE_DONE,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length)||
+       length!=payload_size||!all_payload(read.data()))return fail("save read data",23);
     read[0]=0x81;
-    if(save_op(s,NEBULA_SAVE_WRITE,save_name,read.data(),read.size())!=NEBULA_SAVE_DONE||
-       save_op(s,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length)!=NEBULA_SAVE_DONE||
-       read[0]!=0x81||save_op(s,NEBULA_SAVE_READ,"probe-save.bin.1",read.data(),read.size(),&length)!=NEBULA_SAVE_DONE||
-       length!=payload_size||!all_payload(read.data())||
-       save_op(s,NEBULA_SAVE_WRITE,"../outside.bin",read.data(),read.size())!=NEBULA_SAVE_FAILED||
-       save_op(s,NEBULA_SAVE_DELETE,save_name,nullptr,0)!=NEBULA_SAVE_DONE||
-       save_op(s,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length)!=NEBULA_SAVE_NO_FILE)
-        return fail("actual save replace/delete/path reject",22);
+    if(!expect_save("replace",NEBULA_SAVE_DONE,NEBULA_SAVE_WRITE,save_name,read.data(),read.size()))
+        return fail("save replace",24);
+    if(!expect_save("read-new",NEBULA_SAVE_DONE,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length)||
+       length!=payload_size||read[0]!=0x81)return fail("save replaced data",25);
+    if(!expect_save("read-backup",NEBULA_SAVE_DONE,NEBULA_SAVE_READ,"probe-save.bin.1",read.data(),read.size(),&length)||
+       length!=payload_size||!all_payload(read.data()))return fail("save backup data",26);
+    if(!expect_save("reject-path",NEBULA_SAVE_FAILED,NEBULA_SAVE_WRITE,"../outside.bin",read.data(),read.size()))
+        return fail("save path reject",27);
+    if(!expect_save("delete",NEBULA_SAVE_DONE,NEBULA_SAVE_DELETE,save_name,nullptr,0))
+        return fail("save delete",28);
+    if(!expect_save("after-delete",NEBULA_SAVE_NO_FILE,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length))
+        return fail("save read after delete",29);
     return 0;
 }
 
