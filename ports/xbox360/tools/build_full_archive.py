@@ -62,6 +62,7 @@ def main():
     parser.add_argument("--native-host-positive", action="store_true", help="Also try genuine host attach and services with synthetic NBSTORE")
     parser.add_argument("--native-game-entry", action="store_true", help="Actual original game_main preasset arena checkpoint")
     parser.add_argument("--native-game-init", action="store_true", help="Actual GameSystem init prefix before mandatory archive")
+    parser.add_argument("--native-game-archive", action="store_true", help="Actual mandatory archive mount and object holder before font")
     parser.add_argument("--material-pack", type=pathlib.Path, help="Try real Frame GPU gate with verified native pack")
     parser.add_argument("--compiler-launcher", default="", help="Optional verified local C/C++ cache launcher; empty means direct compiler")
     a = parser.parse_args()
@@ -71,6 +72,8 @@ def main():
         parser.error("--native-game-entry requires --native-host-positive")
     if a.native_game_init and not a.native_game_entry:
         parser.error("--native-game-init requires --native-game-entry")
+    if a.native_game_archive and not a.native_game_init:
+        parser.error("--native-game-archive requires --native-game-init")
     if a.compiler_launcher:
         launcher=pathlib.Path(a.compiler_launcher)
         if not launcher.is_absolute() or not launcher.is_file() or not os.access(launcher,os.X_OK):
@@ -107,7 +110,7 @@ def main():
     run(sys.executable, ROOT/"scripts/stage_game_gcc_x360.py", "--tree", source)
     if a.native_game_entry:
         run(sys.executable, ROOT/"scripts/stage_game_entry_probe_x360.py", "--tree", source)
-    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False):
+    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False):
         run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
         f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", f"-DV4X_ROOT={a.v4x.resolve()}",
         f"-DCMAKE_TOOLCHAIN_FILE={a.xsdk.resolve()/'cmake/xsdk.cmake'}",
@@ -121,6 +124,7 @@ def main():
         f"-DGALAXY_GAME_ENTRY_ARCHIVE_TEST={'ON' if a.native_game_entry else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_ENTRY_GATE={'ON' if game_entry else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_INIT_GATE={'ON' if game_init else 'OFF'}",
+        f"-DGALAXY_NATIVE_GAME_ARCHIVE_GATE={'ON' if game_archive else 'OFF'}",
         f"-DGALAXY_MATERIAL_PACK={pack}")
     configure()
     run("cmake", "--build", build, "--target", "galaxy_raw_game", "--parallel", "4", "--", "-k", "0")
@@ -268,6 +272,17 @@ def main():
                 ["GALAXY_GAME_INIT_PREFIX singleton_root=1 mods_empty=1 pipeline_missing=1 regions=3 committed_delta=1048576",
                  "GALAXY_NATIVE_GAME_INIT_PREFIX PASS"])
         attempt("native-game-init-prefix",game_init_gate)
+    if a.native_game_archive:
+        def game_archive_gate():
+            if not host_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
+            if not positive_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_positive_probe_x360.py", "--tree", source)
+            configure(host=True,positive=True,game_entry=True,game_init=True,game_archive=True)
+            build_gate("native-game-archive-holder","galaxy_native_game_archive_holder_test",
+                ["GALAXY_GAME_ARCHIVE_HOLDER register=1 rename=1 archive=1 marker_bytes=32 regions=3 committed_delta=2097152",
+                 "GALAXY_NATIVE_GAME_ARCHIVE_HOLDER PASS"])
+        attempt("native-game-archive-holder",game_archive_gate)
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         out.write("matrix="+json.dumps({"include":finished},separators=(",",":"))+"\n")
     return 1 if failed else 0
