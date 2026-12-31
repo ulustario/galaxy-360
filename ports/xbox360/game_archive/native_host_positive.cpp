@@ -30,6 +30,10 @@ constexpr char root[]="game:/__galaxy_host_positive_probe__";
 constexpr char pak[]="game:/__galaxy_host_positive_probe__/fixture.pak";
 constexpr char saves[]="game:/__galaxy_host_positive_probe__/save";
 constexpr char save_name[]="probe-save.bin";
+#if defined(GALAXY_NATIVE_GAME_ENTRY_HOST_TEST)
+galaxy360::arena::Stats entry_before{};
+bool entry_checkpoint_seen=false;
+#endif
 constexpr U8 payload(unsigned n){return U8(n^0x5a);}
 void p32(U8* p,U32 x){for(unsigned i=0;i<4;i++){p[i]=U8(x);x>>=8;}}
 void p64(U8* p,U64 x){for(unsigned i=0;i<8;i++){p[i]=U8(x);x>>=8;}}
@@ -191,8 +195,57 @@ extern "C" int GalaxyVerifyNativeHostServices(const NebulaHostServices* s){
         return fail("save delete",28);
     if(!expect_save("after-delete",NEBULA_SAVE_NO_FILE,NEBULA_SAVE_READ,save_name,read.data(),read.size(),&length))
         return fail("save read after delete",29);
+#if defined(GALAXY_NATIVE_GAME_ENTRY_HOST_TEST)
+    entry_before=galaxy360::arena::stats();
+#endif
     return 0;
 }
+
+#if defined(GALAXY_NATIVE_GAME_ENTRY_HOST_TEST)
+extern "C" int GalaxyGameEntryCheckpoint(int status,const void* root,const void* permanent,
+    const void* game,const void* r,const void* p,const void* g){
+    if(status||entry_checkpoint_seen||!root||!permanent||!game||!r||!p||!g)
+        return fail("actual game boot arena identity",30);
+    entry_checkpoint_seen=true;
+    auto bytes=[](const void* at,unsigned count,U8 expected){
+        const auto* ptr=static_cast<const U8*>(at);
+        return std::all_of(ptr,ptr+count,[&](U8 x){return x==expected;});
+    };
+    const auto now=galaxy360::arena::stats();
+    if(now.regions!=entry_before.regions+3||
+       now.reserved!=entry_before.reserved+3*galaxy360::arena::span_bytes||
+       now.committed!=entry_before.committed+3*1024*1024||
+       now.failures!=entry_before.failures||!bytes(r,64,0x31)||!bytes(p,96,0x52)||!bytes(g,128,0x73))
+        return fail("actual game boot arena VM/content",31);
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_ENTRY_ARENAS regions=%u reserved_delta=%llu committed_delta=%llu owner_valid=1",
+        now.regions-entry_before.regions,static_cast<unsigned long long>(now.reserved-entry_before.reserved),
+        static_cast<unsigned long long>(now.committed-entry_before.committed));
+#else
+    std::printf("GALAXY_GAME_ENTRY_ARENAS regions=%u reserved_delta=%llu committed_delta=%llu owner_valid=1\n",
+        now.regions-entry_before.regions,static_cast<unsigned long long>(now.reserved-entry_before.reserved),
+        static_cast<unsigned long long>(now.committed-entry_before.committed));
+#endif
+    return 0;
+}
+extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean) __attribute__((noreturn));
+extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
+    const auto after=galaxy360::arena::stats();
+    const bool clean=clean_fixture();
+    if(status||!host_clean||!entry_checkpoint_seen||!clean||
+       after.regions!=entry_before.regions||after.reserved!=entry_before.reserved||
+       after.committed!=entry_before.committed||after.failures!=entry_before.failures){
+        fail("game entry reverse arena/host fixture cleanup",32);
+        std::fflush(stdout);std::_Exit(32);
+    }
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_ENTRY PASS: actual nebula_game_run/game_main, root/permanent/game arenas, owned allocation, reverse release, host cleanup; no GameSystem::init/title");
+#else
+    std::puts("GALAXY_NATIVE_GAME_ENTRY_HOST PASS: actual nebula_game_run/game_main, root/permanent/game arenas, owned allocation, reverse release, host cleanup; no GameSystem::init/title");
+#endif
+    std::fflush(stdout);std::_Exit(0);
+}
+#endif
 
 int main(){
     std::error_code e;
@@ -205,6 +258,9 @@ int main(){
     const int rc=galaxy_native_host_main(5,argv);
     const bool clean=clean_fixture();
     if(rc||!nebula_host()||!clean)return fail("actual host positive return or owned fixture cleanup",rc?rc:23);
+#if defined(GALAXY_NATIVE_GAME_ENTRY_HOST_TEST)
+    return fail("actual game entry returned without preasset checkpoint",33);
+#endif
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_HOST_POSITIVE PASS: real open_pak/static attach, asset IO/maps, VM/heap, clock, async save, clean teardown; no game main");
 #else
