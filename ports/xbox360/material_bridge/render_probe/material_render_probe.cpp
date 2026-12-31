@@ -3,7 +3,9 @@
 #include "../material_bridge.hpp"
 #include <vulkan4xenon.h>
 extern "C" {
-#if defined(GALAXY_FONT_RENDER_AS_PROVIDER)
+#if defined(GALAXY_NLYT_PICTURE_AS_PROVIDER)
+#include "galaxy_nlyt_draw_bundle.h"
+#elif defined(GALAXY_FONT_RENDER_AS_PROVIDER)
 #include "galaxy_glyph_bundle.h"
 #elif defined(GALAXY_CAPTURE_PICTURE_AS_PROVIDER)
 #include "galaxy_picture_bundle.h"
@@ -39,7 +41,9 @@ bool bundle_ok() {
     // Layer searches the default weak global; verify the exact four stages
     // are present before requesting real shader modules.
     struct Stage {const uint32_t* words;uint32_t bytes;};
-    #if defined(GALAXY_FONT_RENDER_AS_PROVIDER)
+    #if defined(GALAXY_NLYT_PICTURE_AS_PROVIDER)
+    const Stage stages[]{{galaxy_nlyt0_vert_spirv,GALAXY_NLYT0_VERT_SPIRV_BYTES},{galaxy_nlyt0_frag_spirv,GALAXY_NLYT0_FRAG_SPIRV_BYTES},{galaxy_nlyt1_vert_spirv,GALAXY_NLYT1_VERT_SPIRV_BYTES},{galaxy_nlyt1_frag_spirv,GALAXY_NLYT1_FRAG_SPIRV_BYTES}};
+    #elif defined(GALAXY_FONT_RENDER_AS_PROVIDER)
     const Stage stages[]{{galaxy_glyph_vert_spirv,GALAXY_GLYPH_VERT_SPIRV_BYTES},
         {galaxy_glyph_frag_spirv,GALAXY_GLYPH_FRAG_SPIRV_BYTES}};
     #elif defined(GALAXY_CAPTURE_PICTURE_AS_PROVIDER)

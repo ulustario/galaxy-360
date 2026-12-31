@@ -28,7 +28,7 @@
 #if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
 #include "nsnd_fixture.hpp"
 #endif
-#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
 #include "audio_meta_fixture.hpp"
 #endif
 #ifdef __XSDK__
@@ -68,6 +68,9 @@ bool sound_checkpoint_seen=false;
 #endif
 #if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST)
 bool meta_checkpoint_seen=false;
+#endif
+#if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
+bool audio_init_checkpoint_seen=false;
 #endif
 #endif
 #if defined(GALAXY_NATIVE_GAME_INIT_HOST_TEST)
@@ -115,12 +118,18 @@ bool make_pack(){
     constexpr U64 sound_pos=archive_pos+archive_size;
     constexpr U64 sound_size=galaxy::x360::nsnd::fixture::size;
     static_assert(sound_size==312);
-#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
     constexpr U64 chord_pos=sound_pos+sound_size,chord_size=16;
     constexpr U64 me_seq_pos=chord_pos+chord_size,me_seq_size=16;
+#if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
+    constexpr U64 me_table_pos=me_seq_pos+me_seq_size,me_table_size=12;
+    constexpr U64 spk_table_pos=me_table_pos+me_table_size,spk_table_size=12;
+    constexpr U64 spk_wave_pos=spk_table_pos+spk_table_size,spk_wave_size=8;
+#else
     constexpr U64 me_table_pos=me_seq_pos+me_seq_size,me_table_size=32+sizeof(galaxy::x360::audio_meta::fixture::me_names);
     constexpr U64 spk_table_pos=me_table_pos+me_table_size,spk_table_size=32+sizeof(galaxy::x360::audio_meta::fixture::speaker_names);
     constexpr U64 spk_wave_pos=spk_table_pos+spk_table_size,spk_wave_size=56;
+#endif
     constexpr U64 meta_end=spk_wave_pos+spk_wave_size,meta_size=meta_end-chord_pos;
 #endif
 #endif
@@ -153,7 +162,7 @@ bool make_pack(){
         {"MessageId.tbl","NebulaData/ErrorMessageArchive/UsEnglish/MessageData/System/MessageId.tbl",table_pos,table_size,14,0,0,0}
 #if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
         ,{},{}
-#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
         ,{},{},{},{},{},{},{},{},{},{}
 #endif
 #endif
@@ -190,7 +199,7 @@ bool make_pack(){
 #endif
     constexpr unsigned count=sizeof(nodes)/sizeof(nodes[0]);
 #if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
-#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
     static_assert(count==29);
 #else
     static_assert(count==19);
@@ -209,7 +218,7 @@ bool make_pack(){
     nodes[0].children=3;nodes[0].size+=sound_size;
     nodes[3]={"AudioRes","AudioRes",sound_pos,sound_size,0,1,6,1};
     nodes[6]={"SMR","AudioRes/SMR",sound_pos,sound_size,3,0,0,0};
-#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
     nodes[0].size+=meta_size;nodes[3].size+=meta_size;
     nodes[19]={"Info","AudioRes/Info",chord_pos,chord_size+me_seq_size+me_table_size,0,1,0,0};
     nodes[20]={"SpkRes","AudioRes/SpkRes",spk_table_pos,spk_table_size+spk_wave_size,0,1,0,0};
@@ -242,7 +251,7 @@ bool make_pack(){
     for(unsigned i=0;i<count;++i){offsets[i]=U32(names.size());names+=nodes[i].name;names+='\0';keys[i]={hash(nodes[i].path),i};}
     std::sort(keys.begin(),keys.end());
 #if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
-#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
     const U64 ix=meta_end;
 #else
     const U64 ix=sound_pos+sound_size;
@@ -276,12 +285,20 @@ bool make_pack(){
 #if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
     const auto sound=galaxy::x360::nsnd::fixture::make(galaxy::x360::nsnd::Order::Little);
     std::memcpy(bytes.data()+sound_pos,sound.data(),sound.size());
-#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
     const auto chord=galaxy::x360::audio_meta::fixture::empty_chord(galaxy::x360::audio_meta::Order::Little);
     const auto meSeq=galaxy::x360::audio_meta::fixture::empty_me(galaxy::x360::audio_meta::Order::Little);
+#if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
+    // Tabelle vuote con offset canonici, nessun nome ME o speaker e nessuna wave.
+    std::array<U8,12> meTable{},spkTable{};std::array<U8,8> spkWave{};
+    p32(meTable.data()+4,12);p32(meTable.data()+8,12);
+    p32(spkTable.data()+4,12);p32(spkTable.data()+8,12);
+    p32(spkWave.data(),8);
+#else
     const auto meTable=galaxy::x360::audio_meta::fixture::table<galaxy::x360::audio_meta::Kind::Me>(galaxy::x360::audio_meta::Order::Little);
     const auto spkTable=galaxy::x360::audio_meta::fixture::table<galaxy::x360::audio_meta::Kind::Speaker>(galaxy::x360::audio_meta::Order::Little);
     const auto spkWave=galaxy::x360::audio_meta::fixture::waves(galaxy::x360::audio_meta::Order::Little);
+#endif
     std::memcpy(bytes.data()+chord_pos,chord.data(),chord.size());
     std::memcpy(bytes.data()+me_seq_pos,meSeq.data(),meSeq.size());
     std::memcpy(bytes.data()+me_table_pos,meTable.data(),meTable.size());
@@ -669,6 +686,23 @@ extern "C" int GalaxyGameAudioMetaCheckpoint(int status,const void* instance,con
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
+extern "C" int GalaxyGameAudioInitCheckpoint(int status,const void* instance,U32 ticks){
+    const auto now=galaxy360::arena::stats();
+    if(status||!instance||ticks<70||audio_init_checkpoint_seen||!entry_checkpoint_seen||!sequence_checkpoint_seen||
+       !scene_checkpoint_seen||!message_checkpoint_seen||!controls_checkpoint_seen||!error_checkpoint_seen||!sound_checkpoint_seen||
+       now.regions!=entry_before.regions+5||now.reserved!=entry_before.reserved+5*galaxy360::arena::span_bytes||
+       now.committed<=entry_before.committed+2*1024*1024||now.failures!=entry_before.failures)
+        return fail("GameSystem actual AudSystem create/reset and joined clock",55);
+    audio_init_checkpoint_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_AUDIO_INIT create=1 clock_start=1 reset=1 clock_stop=1 join=1 voices_used=0 zero_notes=1 owned_graph=1");
+#else
+    std::puts("GALAXY_GAME_AUDIO_INIT create=1 clock_start=1 reset=1 clock_stop=1 join=1 voices_used=0 zero_notes=1 owned_graph=1");
+#endif
+    return 0;
+}
+#endif
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean) __attribute__((noreturn));
 extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     const auto after=galaxy360::arena::stats();
@@ -694,13 +728,22 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
 #if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST)
     if(!meta_checkpoint_seen)status=54;
 #endif
+#if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
+    if(!audio_init_checkpoint_seen)status=56;
+#endif
     if(status||!host_clean||!entry_checkpoint_seen||!clean||
        after.regions!=entry_before.regions||after.reserved!=entry_before.reserved||
        after.committed!=entry_before.committed||after.failures!=entry_before.failures){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
-#if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST)
+#if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_AUDIO_INIT PASS: original AudSystem graph, real diagnostic clock, original reset and joined thread, no notes, reverse cleanup");
+#else
+    std::puts("GALAXY_NATIVE_GAME_AUDIO_INIT_HOST PASS: original AudSystem graph, real diagnostic clock, original reset and joined thread, no notes, reverse cleanup");
+#endif
+#elif defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_AUDIO_META PASS: original AudioWrapper archive mounts, actual SpkData/Me metadata, silent waves and empty program, reverse cleanup");
 #else
