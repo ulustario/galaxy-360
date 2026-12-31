@@ -15,6 +15,7 @@ def stage(tree):
     for script,args in (
         ("stage_arena_memory_x360.py",["--host-no-cmake"]),
         ("stage_asset_store_x360.py",["--header-only"]),
+        ("stage_save_read_x360.py",[]),
         ("stage_launch_paths_x360.py",[]),
         ("stage_static_module_x360.py",[]),
     ):
