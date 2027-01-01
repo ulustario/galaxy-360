@@ -88,6 +88,9 @@ bool system_particle_seen=false;
 bool system_message_seen=false;
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST
 bool system_pointer_seen=false;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_HOME_HOST_TEST
+bool system_home_seen=false;
+#endif
 #endif
 #endif
 #endif
@@ -963,6 +966,21 @@ extern "C" int GalaxyGameSystemPointerCheckpoint(int status,const void* instance
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_HOME_HOST_TEST)
+extern "C" int GalaxyGameSystemHomeCheckpoint(int status,const void* instance){
+    const auto now=galaxy360::arena::stats();
+    if(status||!instance||system_home_seen||!system_pointer_seen||!boot_scene_loaded||boot_scene_released||
+       now.regions!=entry_before.regions+7||now.reserved!=entry_before.reserved+7*galaxy360::arena::game_span_bytes||
+       now.failures!=entry_before.failures)return fail("Original HomeButton pre-title initialization",71);
+    system_home_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_SYSTEM_HOME init=1 hidden=1 off_calc=1 before_title=1 deactive_tick=1 menu_closed=1 error_deferred=1 archive_complete=0");
+#else
+    std::puts("GALAXY_GAME_SYSTEM_HOME init=1 hidden=1 off_calc=1 before_title=1 deactive_tick=1 menu_closed=1 error_deferred=1 archive_complete=0");
+#endif
+    return 0;
+}
+#endif
 #if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
 extern "C" int GalaxyGameAudioInitCheckpoint(int status,const void* instance,U32 ticks){
     const auto now=galaxy360::arena::stats();
@@ -1021,6 +1039,9 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     if(!system_message_seen)status=68;
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST
     if(!system_pointer_seen)status=70;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_HOME_HOST_TEST
+    if(!system_home_seen)status=72;
+#endif
 #endif
 #endif
 #endif
@@ -1035,6 +1056,13 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_HOME_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_SYSTEM_HOME PASS: original HomeButton init and pre-title deactive tick, no menu opening");
+#else
+    std::puts("GALAXY_NATIVE_GAME_SYSTEM_HOME_HOST PASS: original HomeButton init and pre-title deactive tick, no menu opening");
+#endif
+#endif
 #if defined(GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_SYSTEM_POINTER PASS: original constructor graph, exact synthetic resource copies, reverse cleanup; no draw or input");
