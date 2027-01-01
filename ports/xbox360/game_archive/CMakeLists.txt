@@ -53,6 +53,11 @@ option(GALAXY_NATIVE_GAME_SYSTEM_POINTER_GATE "original StarPointer constructor 
 option(GALAXY_NATIVE_GAME_SYSTEM_HOME_GATE "original HomeButton pre-title initialization" OFF)
 option(GALAXY_NATIVE_GAME_SYSTEM_BATTERY_GATE "original ErrorWatcher resource constructor" OFF)
 option(GALAXY_NATIVE_GAME_SYSTEM_WIPE_GATE "original WipeHolder constructor and selection" OFF)
+option(GALAXY_NATIVE_GAME_SYSTEM_SYSINFO_GATE "original hidden cutscene SysInfoWindow constructor" OFF)
+option(GALAXY_GAME_SYSTEM_SYSINFO_ARCHIVE_TEST "Bounded synthetic mixed SysInfoWindow diagnostic" OFF)
+if(GALAXY_NATIVE_GAME_SYSTEM_SYSINFO_GATE AND (NOT GALAXY_NATIVE_GAME_SYSTEM_ICONS_GATE OR NOT GALAXY_GAME_SYSTEM_SYSINFO_ARCHIVE_TEST))
+    message(FATAL_ERROR "SysInfoWindow gate requires original Icons and validated mixed layout")
+endif()
 option(GALAXY_NATIVE_GAME_SYSTEM_ICONS_GATE "original icon font table expansion" OFF)
 option(GALAXY_GAME_SYSTEM_ICONS_ARCHIVE_TEST "Bounded expanded synthetic picture font diagnostic" OFF)
 if(GALAXY_NATIVE_GAME_SYSTEM_ICONS_GATE AND (NOT GALAXY_NATIVE_GAME_SYSTEM_WIPE_GATE OR NOT GALAXY_GAME_SYSTEM_ICONS_ARCHIVE_TEST))
@@ -217,6 +222,10 @@ endif()
 if(GALAXY_GAME_SYSTEM_ICONS_ARCHIVE_TEST)
     set_property(SOURCE "${petari}/src/Game/System/GameSystem.cpp" "${petari}/src/Game/Screen/NebulaIcons.cpp"
         APPEND PROPERTY COMPILE_DEFINITIONS "GALAXY_NATIVE_GAME_SYSTEM_ICONS_TEST=1")
+endif()
+if(GALAXY_GAME_SYSTEM_SYSINFO_ARCHIVE_TEST)
+    set_property(SOURCE "${petari}/src/Game/System/GameSystem.cpp" "${petari}/src/Game/Screen/LayoutManager.cpp" "${petari}/src/Game/System/NebulaCutsceneSkip.cpp"
+        APPEND PROPERTY COMPILE_DEFINITIONS "GALAXY_NATIVE_GAME_SYSTEM_SYSINFO_TEST=1")
 endif()
 add_library(galaxy_raw_game STATIC ${GALAXY_PINNED_GAME_SOURCES})
 target_include_directories(galaxy_raw_game BEFORE PRIVATE "${native}/math/include"
