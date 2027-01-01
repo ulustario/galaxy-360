@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
+use nebula_import::cook::ui_layout;
+use std::{path::PathBuf,fs};
+fn main()->anyhow::Result<()>{let mut a=std::env::args_os().skip(1);let source=PathBuf::from(a.next().unwrap());let dest=PathBuf::from(a.next().unwrap());fs::create_dir_all(&dest)?;for name in ["SyntheticText","SyntheticWindow"]{let b=fs::read(source.join(format!("{name}.brlyt")))?;let ir=ui_layout::read_layout(&b)?;assert!(ir.has_group_container&&ir.materials.len()==1&&ir.panes.len()==2);assert!(matches!((&ir.panes[1].payload,name),(ui_layout::UiPayload::TextBox(_),"SyntheticText")|(ui_layout::UiPayload::Window(_),"SyntheticWindow")));let cooked=ui_layout::write_layout(&ir)?;fs::write(dest.join(format!("{name}.brlyt")),&cooked)?;println!("{name} panes={} textures={} fonts={} material_forms={} bytes={}",ir.panes.len(),ir.textures.len(),ir.fonts.len(),ir.materials[0].forms.len(),cooked.len());}Ok(())}
