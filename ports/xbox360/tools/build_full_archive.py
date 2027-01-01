@@ -359,6 +359,8 @@ def main():
         run(host_test,env={**os.environ,"ASAN_OPTIONS":"detect_leaks=0"})
     if a.native_game_system_prepare:
         run(sys.executable,ROOT/"scripts/stage_game_system_prepare_probe_x360.py","--tree",source)
+    if a.native_game_system_fonts:
+        run(sys.executable,ROOT/"scripts/stage_game_system_font_retirement_x360.py","--tree",source)
     def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False,glyph_pack="",game_sequence=False,game_scene=False,frame_pass=False,game_message=False,picture_pack="",game_controls=False,layout_plain=False,game_error=False,tpl_plain=False,tpl_holder=False,game_sound=False,nsnd_pure=False,nlyt_picture=False,game_audio_meta=False,audio_meta_pure=False,game_audio_init=False,nlyt_draw_pack="",game_audio_nerve=False,game_boot_scene=False,nlan_plain=False,game_boot_start=False,game_system_fonts=False,game_system_particle=False,particle_pure=False,boot_frame_gpu=False,game_system_message=False,game_system_pointer=False,nbti_plain=False,pointer_profiles_pure=False,game_system_home=False,game_system_battery=False,game_system_wipe=False,game_system_icons=False,text_window_draw=False,ui_gpu=False,game_system_sysinfo=False,game_system_settings=False,game_system_prepare=False):
         run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
         f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", "-DGALAXY_X360_BOOT_DIAGNOSTIC_ARENA=ON", f"-DV4X_ROOT={a.v4x.resolve()}",
@@ -931,6 +933,8 @@ def main():
         dest = a.output/gate
         dest.mkdir(parents=True, exist_ok=False)
         shutil.copyfile(xex, dest/xex.name)
+        if any(marker.startswith("GALAXY_GAME_SYSTEM_FONTS") for marker in markers):
+            markers=[*markers,"GALAXY_FONT_RETIREMENT_VALIDATION exact=1 fonts=5 strict=1"]
         finished.append(dict(id=gate, xex=xex.name, script=script,
             markers=markers, apu=False, timeout=180))
         print(f"{gate}: valid XEX2 {xex.stat().st_size} bytes, shared archive unchanged", flush=True)
