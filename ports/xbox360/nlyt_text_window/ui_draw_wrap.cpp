@@ -24,6 +24,9 @@
 #if defined(__XSDK__)
 #include <xsdk/log.h>
 #endif
+#if defined(GALAXY_UI_GPU_CAPTURE)
+extern bool galaxy_ui_gpu_sink(bool,const NebulaFrameList&,const NebulaPipelineDesc&,const NebulaLayoutInput&,const NebulaFrameTexture (&)[2],const NebulaTextureImage&);
+#endif
 namespace tw=galaxy::x360::text_window_fixture;
 extern "C" int __real_GalaxyGameSystemFontsCheckpoint(int,const void*,u32);
 namespace {
@@ -38,6 +41,9 @@ struct Capture {
  static Capture* active;
  const void* expected[3]{};unsigned expected_count=0,registered=0,freed=0,frames=0,pipes=0,tables=0,mask=0;
  NebulaPipelineDesc pipe[16]{};NebulaFrameTexture table[16]{};const void* image[3]{};
+#if defined(GALAXY_UI_GPU_CAPTURE)
+ NebulaTextureImage gpu_image{};NebulaLayoutInput gpu_layout{};
+#endif
  bool ok=true;bool glyph=false;
  static uint32_t texture(void*,const NebulaTextureImage* x){auto& a=*active;if(!x||!x->bytes||x->levels!=1||x->format!=NEBULA_TEXTURE_IMAGE||a.registered>=3){a.ok=false;return 0;}
   bool match=false;for(unsigned i=0;i<a.expected_count;++i)match=match||x->bytes==a.expected[i];
@@ -52,11 +58,17 @@ struct Capture {
     if(std::memcmp(bytes+4*(16*y+i),expected,4)){a.ok=false;return 0;}}
   }else if(x->width!=3||x->height!=2||x->size!=88||h->image_id!=0x1122334455667788ull||h->name_hash!=0x8877665544332211ull||std::memcmp(static_cast<const uint8_t*>(x->bytes)+64,synthetic_tpl+224,24)){a.ok=false;return 0;}
   a.image[a.registered]=x->bytes;
+#if defined(GALAXY_UI_GPU_CAPTURE)
+  a.gpu_image=*x;
+#endif
   std::printf("UI_TEXTURE %u %u %u %u\n",a.registered+1,x->width,x->height,x->size);return ++a.registered;}
  static void free(void*,uint32_t id){auto& a=*active;if(!id||id>a.registered||(a.mask&(1u<<(id-1))))a.ok=false;else{a.mask|=1u<<(id-1);++a.freed;}}
  static uint32_t pipeline(void*,const NebulaPipelineDesc* d,const NebulaLayoutInput* l){auto& a=*active;if(!d||d->input_count>16||(d->input_count&&!l)||a.pipes==16){a.ok=false;return 0;}if(d->state!=0x00020151||d->vertex!=(a.glyph?0x8000000000000056ull:0x6a6515b720571d3dull)||d->pixel!=(a.glyph?0x8000000000000036ull:0x7230324e0d89e0a6ull)||d->position_stride!=(a.glyph?48u:28u)||d->input_count!=(a.glyph?0u:1u)){a.ok=false;return 0;}
   if(!a.glyph&&(l[0].semantic!=NEBULA_INPUT_COORD0||l[0].stream||l[0].format!=1||l[0].offset!=20||l[0].stride!=28)){a.ok=false;return 0;}
   a.pipe[a.pipes]=*d;
+#if defined(GALAXY_UI_GPU_CAPTURE)
+  if(d->input_count==1)a.gpu_layout=l[0];
+#endif
   std::printf("UI_PIPE %u %016llx %016llx %08x stride=%u inputs=%u\n",a.pipes+1,(unsigned long long)d->vertex,(unsigned long long)d->pixel,d->state,d->position_stride,d->input_count);return ++a.pipes;}
  static uint32_t tex_table(void*,const NebulaFrameTexture* t,uint32_t n){auto& a=*active;if(!t||n!=1||!t->texture||t->texture>a.registered||a.tables==16){a.ok=false;return 0;}a.table[a.tables]=*t;return ++a.tables;}
  static void frame(void*,NebulaFrameList* list){auto& a=*active;if(!list){a.ok=false;return;}if(list->released||++a.frames!=1||!list->items||!list->passes||!list->item_count||list->item_count>8){a.ok=false;list->released=1;return;}
@@ -93,6 +105,12 @@ struct Capture {
    else for(unsigned r=0;r<3;++r)for(unsigned j=0;j<4;++j)if(b.joints[r][j]!=eye[r][j])a.ok=false;
    if(b.joints)std::printf(" UI_EYE %.4f %.4f\n",b.joints[0][3],b.joints[1][3]);
   }
+#if defined(GALAXY_UI_GPU_CAPTURE)
+  if(a.ok&&a.registered==1&&a.pipes==1&&a.tables==(a.glyph?1u:2u)){
+   const NebulaFrameTexture tables[]{a.table[0],a.table[1]};
+   a.ok=galaxy_ui_gpu_sink(a.glyph,*list,a.pipe[0],a.gpu_layout,tables,a.gpu_image);
+  }else a.ok=false;
+#endif
   list->released=1;
  }
  bool draw(Ui::Layout& layout,bool is_glyph){

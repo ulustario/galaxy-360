@@ -20,7 +20,12 @@ extern "C" {
 #include <cstring>
 namespace {
 using namespace galaxy::x360::material;
+#if defined(GALAXY_UI_DRAW_SIDE)
+static_assert(GALAXY_UI_DRAW_SIDE==512);
+constexpr unsigned side=GALAXY_UI_DRAW_SIDE,read_bytes=side*side*4;
+#else
 constexpr unsigned side=64,read_bytes=side*side*4;
+#endif
 constexpr VkFormat colour_format=VK_FORMAT_B8G8R8A8_UNORM,depth_format=VK_FORMAT_D24_UNORM_S8_UINT;
 struct Buffer {VkBuffer handle=VK_NULL_HANDLE;VkDeviceMemory mem=VK_NULL_HANDLE;VkDeviceSize bytes=0;};
 struct Image {VkImage handle=VK_NULL_HANDLE;VkDeviceMemory mem=VK_NULL_HANDLE;VkImageView view=VK_NULL_HANDLE;};
@@ -299,8 +304,8 @@ struct Context {
         vkCmdPipelineBarrier(cmd,ss,ts,0,0,nullptr,0,nullptr,1,&b);
     }
     bool render(const FrameGpuDraw* draws=nullptr,unsigned draw_count=4,unsigned texture_w=4,unsigned texture_h=4,
-                float clear_r=0,float clear_g=0,float clear_b=1) {
-        if(!draw_count||draw_count>4||(!draws&&draw_count!=4))return false;
+                float clear_r=0,float clear_g=0,float clear_b=1,bool shared_descriptor=false) {
+        if(!draw_count||draw_count>(shared_descriptor?5u:4u)||(!draws&&(draw_count!=4||shared_descriptor)))return false;
         VkCommandBufferBeginInfo begin{};begin.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         CHECK(vkBeginCommandBuffer(cmd,&begin));
         transition(tex,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,0,VK_ACCESS_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);
@@ -317,7 +322,7 @@ struct Context {
             const uint32_t count=draws?draws[n].count:6;
             vkCmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,p.pipeline);
             vkCmdBindVertexBuffers(cmd,0,1,&vertices.handle,&offset);
-            vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,p.layout,0,1,&sets[n],0,nullptr);
+            vkCmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_GRAPHICS,p.layout,0,1,&sets[shared_descriptor?0:n],0,nullptr);
             vkCmdDraw(cmd,count,1,0,0);
         }
         vkCmdEndRenderPass(cmd);copy.imageExtent={side,side,1};

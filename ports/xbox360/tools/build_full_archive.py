@@ -90,6 +90,7 @@ def main():
     parser.add_argument("--pointer-profiles-pure", action="store_true", help="Independent bounded pointer layout animation endian profiles")
     parser.add_argument("--native-tpl-holder", action="store_true", help="Actual AssetStore LayoutHolder and Material bounded texture ownership")
     parser.add_argument("--native-text-window-draw", action="store_true", help="Actual stock TextBox and Window native geometry capture; CPU only")
+    parser.add_argument("--native-ui-gpu", action="store_true", help="Actual TextBox/Window source-frame GPU readback with separate bundles")
     parser.add_argument("--native-nlan-plain", action="store_true", help="Actual cooker-generated bounded pane NLAN animation")
     parser.add_argument("--native-nlyt-picture", action="store_true", help="Actual cooker-generated bounded Picture layout and material metadata")
     parser.add_argument("--nlyt-draw-pack", type=pathlib.Path, help="Actual cooker Picture draw with verified native singleton shader bundle")
@@ -103,6 +104,8 @@ def main():
         parser.error("--native-nbti-plain requires --native-tpl-holder")
     if a.pointer_profiles_pure and (not a.native_nbti_plain or not a.native_nlan_plain):
         parser.error("--pointer-profiles-pure requires --native-nbti-plain and --native-nlan-plain")
+    if a.native_ui_gpu and not (a.native_text_window_draw and a.glyph_pack and a.nlyt_draw_pack):
+        parser.error("--native-ui-gpu requires original TextWindow gate and both verified shader packs")
     if a.native_text_window_draw and (not a.native_nlan_plain or not a.native_game_system_fonts):
         parser.error("--native-text-window-draw requires --native-nlan-plain and --native-game-system-fonts")
     if a.native_nlan_plain and not a.native_nlyt_picture:
@@ -320,7 +323,7 @@ def main():
         run("g++","-std=c++17","-Wall","-Wextra","-Werror","-Wno-misleading-indentation","-fsanitize=address,undefined","-fno-pie","-no-pie","-g",
             "-I",build,"-I",ROOT/"ports/xbox360/nfnt",profiles/"test_icons_nfnt.cpp","-o",host_test)
         run(host_test,env={**os.environ,"ASAN_OPTIONS":"detect_leaks=0"})
-    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False,glyph_pack="",game_sequence=False,game_scene=False,frame_pass=False,game_message=False,picture_pack="",game_controls=False,layout_plain=False,game_error=False,tpl_plain=False,tpl_holder=False,game_sound=False,nsnd_pure=False,nlyt_picture=False,game_audio_meta=False,audio_meta_pure=False,game_audio_init=False,nlyt_draw_pack="",game_audio_nerve=False,game_boot_scene=False,nlan_plain=False,game_boot_start=False,game_system_fonts=False,game_system_particle=False,particle_pure=False,boot_frame_gpu=False,game_system_message=False,game_system_pointer=False,nbti_plain=False,pointer_profiles_pure=False,game_system_home=False,game_system_battery=False,game_system_wipe=False,game_system_icons=False,text_window_draw=False):
+    def configure(host=False,pack="",positive=False,game_entry=False,game_init=False,game_archive=False,game_font=False,glyph_pack="",game_sequence=False,game_scene=False,frame_pass=False,game_message=False,picture_pack="",game_controls=False,layout_plain=False,game_error=False,tpl_plain=False,tpl_holder=False,game_sound=False,nsnd_pure=False,nlyt_picture=False,game_audio_meta=False,audio_meta_pure=False,game_audio_init=False,nlyt_draw_pack="",game_audio_nerve=False,game_boot_scene=False,nlan_plain=False,game_boot_start=False,game_system_fonts=False,game_system_particle=False,particle_pure=False,boot_frame_gpu=False,game_system_message=False,game_system_pointer=False,nbti_plain=False,pointer_profiles_pure=False,game_system_home=False,game_system_battery=False,game_system_wipe=False,game_system_icons=False,text_window_draw=False,ui_gpu=False):
         run("cmake", "-S", ROOT/"ports/xbox360/game_archive", "-B", build, "-G", "Ninja",
         f"-DGALAXY_NEBULA_TREE={source}", "-DGALAXY_GAME_GROUP=all", "-DGALAXY_X360_BOOT_DIAGNOSTIC_ARENA=ON", f"-DV4X_ROOT={a.v4x.resolve()}",
         f"-DCMAKE_TOOLCHAIN_FILE={a.xsdk.resolve()/'cmake/xsdk.cmake'}",
@@ -363,6 +366,8 @@ def main():
         f"-DGALAXY_NATIVE_GAME_BOOT_START_GATE={'ON' if game_boot_start else 'OFF'}",
         f"-DGALAXY_BOOT_FRAME_XENIA_VIZ_DIAGNOSTIC={'ON' if boot_frame_gpu and a.boot_frame_xenia_viz_diagnostic else 'OFF'}",
         f"-DGALAXY_NATIVE_TEXT_WINDOW_GATE={'ON' if text_window_draw else 'OFF'}",
+        f"-DGALAXY_UI_TEXT_GPU_PACK={a.glyph_pack.resolve() if ui_gpu else ''}",
+        f"-DGALAXY_UI_WINDOW_GPU_PACK={a.nlyt_draw_pack.resolve() if ui_gpu else ''}",
         f"-DGALAXY_BOOT_FRAME_GPU_GATE={'ON' if boot_frame_gpu else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_SYSTEM_FONTS_GATE={'ON' if game_system_fonts else 'OFF'}",
         f"-DGALAXY_NATIVE_GAME_SYSTEM_PARTICLE_GATE={'ON' if game_system_particle else 'OFF'}",
@@ -784,7 +789,7 @@ def main():
             (build/"native-game-nlyt-picture-symbols.txt").write_text("\n".join(line for line in syms.splitlines() if line.split() and line.split()[-1] in required)+"\n")
             (build/"native-game-nlyt-picture-disasm.txt").write_text("\n".join(bodies))
             print("GALAXY_NLYT_PICTURE_NATIVE_LINK PASS original Layout Picture Material and cold holder prepare",flush=True)
-        if gate == "native-text-window-draw":
+        if gate in ("native-text-window-draw","native-ui-text-gpu","native-ui-window-gpu"):
             elf=pathlib.Path((build/(target+".elf-path.txt")).read_text().strip())
             if not elf.is_file() or elf.open("rb").read(6)!=b"\x7fELF\x01\x02":
                 raise ValueError(f"{target}: missing linked PPC32 BE ELF")
@@ -793,6 +798,8 @@ def main():
             required=("GalaxyGameSystemFontsCheckpoint","__wrap_GalaxyGameSystemFontsCheckpoint",
                 "_ZN2Ui6Layout20BuildTextWindowSizedEPKvjP12LayoutHolder","_ZN2Ui6Layout4DrawERKNS_8DrawInfoE",
                 "_ZN2Ui7TextBox8DrawSelfERKNS_8DrawInfoE","_ZN2Ui6Window8DrawSelfERKNS_8DrawInfoE")
+            if gate != "native-text-window-draw":
+                required=(*required,"vkCmdDraw","vkQueueSubmit","vkWaitForFences","vkCmdCopyImageToBuffer")
             if any(name not in defined for name in required):
                 raise ValueError(f"{target}: original TextBox/Window/Font checkpoint symbol missing")
             bodies=[]
@@ -803,8 +810,8 @@ def main():
             for symbol in (required[0],required[2]):
                 if not re.search(r"\bbl\s+[0-9a-fA-F]+\s+<"+symbol+r">",bodies[1]):
                     raise ValueError(f"{target}: missing original wrapper call {symbol}")
-            (build/"native-text-window-symbols.txt").write_text("\n".join(line for line in syms.splitlines() if line.split() and line.split()[-1] in required)+"\n")
-            (build/"native-text-window-disasm.txt").write_text("\n".join(bodies))
+            (build/f"native-game-{gate}-symbols.txt").write_text("\n".join(line for line in syms.splitlines() if line.split() and line.split()[-1] in required)+"\n")
+            (build/f"native-game-{gate}-disasm.txt").write_text("\n".join(bodies))
             print("GALAXY_TEXT_WINDOW_NATIVE_LINK PASS original SystemFonts, Layout, TextBox and Window",flush=True)
         if gate == "native-boot-frame-gpu":
             elf=pathlib.Path((build/(target+".elf-path.txt")).read_text().strip())
@@ -1261,6 +1268,43 @@ def main():
                  "GALAXY_NATIVE_GAME_SYSTEM_FONTS PASS",
                  "GALAXY_TEXT_WINDOW_DRAW_NATIVE PASS original TextBox glyphs=2 Window quads=5 vertices=20 indices=30 texture_owner=1 raw_exact=3 native_exact=2"])
         attempt("native-text-window-draw",text_window_draw_gate)
+    if a.native_ui_gpu:
+        def ui_gpu_gate(kind):
+            if not host_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_services_x360.py", "--tree", source)
+            if not positive_staged:
+                run(sys.executable, ROOT/"scripts/stage_host_positive_probe_x360.py", "--tree", source)
+            run(sys.executable, ROOT/"scripts/stage_host_audio_clock_probe_x360.py","--tree",source)
+            tw=ROOT/"ports/xbox360/nlyt_text_window"
+            run(sys.executable,tw/"ui_gpu_pixel_oracle.py","--text",build/"SyntheticText.brlyt","--window",build/"SyntheticWindow.brlyt","--nfnt",build/"synthetic-nfnt/MessageFont26.brfnt","--tpl",build/"synthetic.tpl","--header",build/"ui_pixel_expected.hpp")
+            configure(host=True,positive=True,game_entry=True,game_init=True,game_archive=True,game_font=True,game_sequence=True,game_scene=True,game_message=True,game_controls=True,game_error=True,game_sound=True,game_audio_init=True,game_audio_nerve=True,game_boot_scene=True,game_boot_start=True,game_system_fonts=True,text_window_draw=True,ui_gpu=True)
+            markers=["GALAXY_GAME_NFNT_HOLDER bytes=2208 glyphs=2 pages=2 sheet=16x8 raw_unchanged=1 second_copy=1 truncated_rejected=1 committed_delta=2097152",
+                 "GALAXY_GAME_SEQUENCE spine=1 director=1 owned=33 save_uninitialized=1 story_step=1 registry=2 temp_counter=1 committed_delta=2097152",
+                 "GALAXY_GAME_SCENE defaults=1 owned=7 intermission_step=1 placement_copy=1 request_guard=1 committed_delta=2097152",
+                 "GALAXY_GAME_MESSAGE nmsg=160 ntbl=192 records=2 tag=1 nodes=3 signed_float=1 raw_unchanged=1 second_copy=1 speaker_arena=1 layout_holder=1 committed_delta=2097152",
+                 "GALAXY_GAME_CONTROLS owned=34 pads=2 neutral=1 reset=1 pointers=2 target=640x456 capture_priority=1 no_copy=1 committed_delta=2097152",
+                 "GALAXY_LAYOUTMANAGER_PLAIN bytes=632 panes=5 groups=2",
+                 "GALAXY_GAME_ERROR_WATCHER layout=632 panes=5 groups=2 hidden=1 no_warning_tick=1 restart_idle=1 home_deferred=1 audio_pending=1 raw_unchanged=1 committed_delta=2097152",
+                 "GALAXY_GAME_SOUND_TABLE bytes=312 sections=3 groups=3 items=5 names=3 owned_copy=1 voices=4096 clock=0 raw_unchanged=1 sound_arena=1",
+                 "GALAXY_AUDIO_CLOCK_JOIN PASS rate=400 start=1 stop=1 joined=1 no_tail=1",
+                 "GALAXY_GAME_AUDIO_INIT create=1 clock_start=1 reset=1 clock_stop=1 join=1 voices_used=0 zero_notes=1 owned_graph=1",
+                 "GALAXY_NATIVE_GAME_AUDIO_INIT PASS",
+                 "GALAXY_GAME_AUDIO_NERVE init_tick=1 boot_tick=1 save_ticks=2 progress_ticks=2 request=Boot scene_created=0",
+                 "GALAXY_GAME_BOOT_SCENE ready=1 objects=5 scene_arena=1 files_arena=1 teardown=1 system_archive=0 title=0",
+                 "GALAXY_NATIVE_GAME_BOOT_SCENE PASS",
+                 "GALAXY_GAME_BOOT_START progress=Boot controller=Normal wait_tick=1 archive_requested=1 archive_loaded=0 title=0",
+                 "GALAXY_NATIVE_GAME_BOOT_START PASS",
+                 "GALAXY_GAME_SYSTEM_FONTS real=5 bytes_each=2208 distinct=5 native_copy=1 embedded_retired=1 archive_complete=0",
+                 "GALAXY_NATIVE_GAME_SYSTEM_FONTS PASS",
+                 "GALAXY_TEXT_WINDOW_DRAW_NATIVE PASS original TextBox glyphs=2 Window quads=5 vertices=20 indices=30 texture_owner=1 raw_exact=3 native_exact=2"]
+            if kind=="text":
+                markers.extend(["GALAXY_MATERIAL_BUNDLE entries=2 matched=2","GALAXY_UI_TEXT_GPU PASS actual source frame, 2 glyphs, 12 expanded vertices, fence before original release","GALAXY_UI_GPU text checked=262144 errors=0 coverage=49 raw=1 ppm=1 runtime_compiled=0 runtime_read=0"])
+            else:
+                markers.extend(["GALAXY_MATERIAL_BUNDLE entries=4 matched=4","GALAXY_UI_WINDOW_GPU PASS actual source frame, 5 ordered draws, 30 expanded vertices, fence before original release","GALAXY_UI_GPU window checked=262144 errors=0 coverage=5997 raw=1 ppm=1 runtime_compiled=0 runtime_read=0"])
+            build_gate(f"native-ui-{kind}-gpu",f"galaxy_native_ui_{kind}_gpu_test",markers,"ports/xbox360/nlyt_text_window/test_ui_gpu.ps1")
+        attempt("native-ui-text-gpu",lambda:ui_gpu_gate("text"))
+        attempt("native-ui-window-gpu",lambda:ui_gpu_gate("window"))
+
     if a.native_game_system_particle:
         def game_system_particle_gate():
             if not host_staged:
