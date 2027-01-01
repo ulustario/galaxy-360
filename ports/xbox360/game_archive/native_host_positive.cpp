@@ -6,6 +6,9 @@
 #include "sysinfo_window_fixture.hpp"
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST_TEST
 #include "settings_kits_fixture.hpp"
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SCENARIO_HOST_TEST
+#include "scenario_fixture.hpp"
+#endif
 #endif
 #ifndef GALAXY_NATIVE_GAME_SYSTEM_ICONS_HOST_TEST
 #error "SysInfo requires original icons checkpoint"
@@ -121,6 +124,12 @@ bool system_sysinfo_seen=false;
 bool system_settings_seen=false;
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_PREPARE_HOST_TEST
 bool system_prepare_seen=false;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SCENARIO_HOST_TEST
+bool system_scenario_seen=false;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SELECT_PREFIX_HOST_TEST
+bool system_select_seen=false;
+#endif
+#endif
 #endif
 #endif
 #endif
@@ -179,7 +188,12 @@ bool make_pack(){
     constexpr U64 table_size=galaxy::x360::cooked::fixture::table_size;
     constexpr U64 archive_size=32+font_size+layout_size+message_size+table_size;
 #if defined(GALAXY_NATIVE_GAME_SOUND_TABLE_HOST_TEST)
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SCENARIO_HOST_TEST
+    namespace sf=galaxy::x360::scenario_fixture;
+    constexpr U64 info_pos=archive_pos+archive_size,info_size=sizeof(sf::GalaxyInfoTable),sound_pos=info_pos+info_size;
+#else
     constexpr U64 sound_pos=archive_pos+archive_size;
+#endif
     constexpr U64 sound_size=galaxy::x360::nsnd::fixture::size;
     static_assert(sound_size==312);
 #if defined(GALAXY_NATIVE_GAME_AUDIO_META_HOST_TEST) || defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
@@ -244,6 +258,9 @@ bool make_pack(){
         ,{},{},{},{},{},{}
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST_TEST
         ,{},{},{},{},{},{},{},{},{}
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SCENARIO_HOST_TEST
+        ,{},{},{},{},{},{},{},{},{},{},{},{}
+#endif
 #endif
 #endif
 #endif
@@ -296,7 +313,11 @@ bool make_pack(){
     #ifdef GALAXY_NATIVE_GAME_SYSTEM_WIPE_HOST_TEST
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_SYSINFO_HOST_TEST
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST_TEST
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SCENARIO_HOST_TEST
+    static_assert(count==92);
+#else
     static_assert(count==80);
+#endif
 #else
     static_assert(count==71);
 #endif
@@ -474,6 +495,22 @@ bool make_pack(){
     nodes[77]={"BackButton","LayoutData/BackButton",settings_back_pos,sizeof(sk::BackButton)+sizeof(sw::ColorTpl),0,3,0,0};
     nodes[78]={"BackButton.brlyt","LayoutData/BackButton/BackButton.brlyt",settings_back_pos,sizeof(sk::BackButton),0,NEBULA_ASSET_KIND_LAYOUT<<8,0,0};
     nodes[79]={"Color.tpl","LayoutData/BackButton/Color.tpl",settings_back_tpl,sizeof(sw::ColorTpl),0,NEBULA_ASSET_KIND_OTHER<<8,0,0};
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SCENARIO_HOST_TEST
+    constexpr U64 stage_pos=warning_pos+warning_size,scenario_size=192,zone_size=96,stage_stride=scenario_size+zone_size,noise_size=16,stage_total=3*stage_stride+noise_size;
+    nodes[0].size+=info_size+stage_total;nodes[2].size+=info_size;
+    nodes[80]={"GalaxyInfoTable.bcsv","NebulaData/GalaxyInfoTable.bcsv",info_pos,info_size,0,NEBULA_ASSET_KIND_OTHER<<8,0,0};
+    nodes[81]={"StageData","StageData",stage_pos,stage_total,0,1,0,0};
+    nodes[82]={"DiagnosticAlphaScenario","StageData/DiagnosticAlphaScenario",stage_pos,stage_stride,0,3,0,0};
+    nodes[83]={"DiagnosticBetaScenario","StageData/DiagnosticBetaScenario",stage_pos+stage_stride,stage_stride,0,3,0,0};
+    nodes[84]={"DiagnosticGammaScenario","StageData/DiagnosticGammaScenario",stage_pos+2*stage_stride,stage_stride,0,3,0,0};
+    nodes[85]={"ScenarioData.bcsv","StageData/DiagnosticAlphaScenario/ScenarioData.bcsv",stage_pos,scenario_size,0,NEBULA_ASSET_KIND_OTHER<<8,0,0};
+    nodes[86]={"ZoneList.bcsv","StageData/DiagnosticAlphaScenario/ZoneList.bcsv",stage_pos+scenario_size,zone_size,0,NEBULA_ASSET_KIND_OTHER<<8,0,0};
+    nodes[87]={"ScenarioData.bcsv","StageData/DiagnosticBetaScenario/ScenarioData.bcsv",stage_pos+stage_stride,scenario_size,0,NEBULA_ASSET_KIND_OTHER<<8,0,0};
+    nodes[88]={"ZoneList.bcsv","StageData/DiagnosticBetaScenario/ZoneList.bcsv",stage_pos+stage_stride+scenario_size,zone_size,0,NEBULA_ASSET_KIND_OTHER<<8,0,0};
+    nodes[89]={"ScenarioData.bcsv","StageData/DiagnosticGammaScenario/ScenarioData.bcsv",stage_pos+2*stage_stride,scenario_size,0,NEBULA_ASSET_KIND_OTHER<<8,0,0};
+    nodes[90]={"ZoneList.bcsv","StageData/DiagnosticGammaScenario/ZoneList.bcsv",stage_pos+2*stage_stride+scenario_size,zone_size,0,NEBULA_ASSET_KIND_OTHER<<8,0,0};
+    nodes[91]={"DiagnosticNote.bin","StageData/DiagnosticNote.bin",stage_pos+3*stage_stride,noise_size,0,NEBULA_ASSET_KIND_OTHER<<8,0,0};
+#endif
 #endif
 #endif
 #endif
@@ -509,7 +546,11 @@ bool make_pack(){
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_MESSAGE_HOST_TEST
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_POINTER_HOST_TEST
     #ifdef GALAXY_NATIVE_GAME_SYSTEM_BATTERY_HOST_TEST
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SCENARIO_HOST_TEST
+    const U64 ix=stage_pos+stage_total;
+#else
     const U64 ix=warning_pos+warning_size;
+#endif
 #else
     const U64 ix=blur_pos+blur_size;
 #endif
@@ -637,6 +678,13 @@ bool make_pack(){
     std::memcpy(bytes.data()+settings_mini_tpl,sw::ColorTpl,sizeof(sw::ColorTpl));
     std::memcpy(bytes.data()+settings_back_pos,sk::BackButton,sizeof(sk::BackButton));
     std::memcpy(bytes.data()+settings_back_tpl,sw::ColorTpl,sizeof(sw::ColorTpl));
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SCENARIO_HOST_TEST
+    std::memcpy(bytes.data()+info_pos,sf::GalaxyInfoTable,sizeof(sf::GalaxyInfoTable));
+    const U8* stages[]={sf::DiagnosticAlphaScenario,sf::DiagnosticBetaScenario,sf::DiagnosticGammaScenario};
+    const U8* zones[]={sf::DiagnosticAlphaZoneList,sf::DiagnosticBetaZoneList,sf::DiagnosticGammaZoneList};
+    for(int i=0;i<3;++i){std::memcpy(bytes.data()+stage_pos+i*stage_stride,stages[i],scenario_size);std::memcpy(bytes.data()+stage_pos+i*stage_stride+scenario_size,zones[i],zone_size);}
+    std::memset(bytes.data()+stage_pos+3*stage_stride,0x5a,noise_size);
+#endif
 #endif
 #endif
 #endif
@@ -1259,6 +1307,36 @@ extern "C" int GalaxyGameSystemPrepareCheckpoint(int status,const void* instance
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_SCENARIO_HOST_TEST)
+extern "C" int GalaxyGameSystemScenarioCheckpoint(int status,const void* instance){
+    const auto now=galaxy360::arena::stats();
+    if(status||!instance||system_scenario_seen||!system_prepare_seen||!boot_scene_loaded||boot_scene_released||
+       now.regions!=entry_before.regions+7||now.reserved!=entry_before.reserved+7*galaxy360::arena::game_span_bytes||now.failures!=entry_before.failures)
+        return fail("Original ScenarioDataParser and sorted native tables",85);
+    system_scenario_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_SYSTEM_SCENARIO init=1 galaxies=3 scenario_records=9 zones=6 raw_exact=7 native_exact=7 sorted=1 lookup=1 selection_deferred=1 teardown=1 archive_complete=0");
+#else
+    std::puts("GALAXY_GAME_SYSTEM_SCENARIO init=1 galaxies=3 scenario_records=9 zones=6 raw_exact=7 native_exact=7 sorted=1 lookup=1 selection_deferred=1 teardown=1 archive_complete=0");
+#endif
+    return 0;
+}
+#endif
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_SELECT_PREFIX_HOST_TEST)
+extern "C" int GalaxyGameSystemSelectPrefixCheckpoint(int status,const void* instance,U32 count){
+    const auto now=galaxy360::arena::stats();
+    if(status||!instance||system_select_seen||!system_scenario_seen||!boot_scene_loaded||boot_scene_released||count!=32||
+       now.regions!=entry_before.regions+7||now.reserved!=entry_before.reserved+7*galaxy360::arena::game_span_bytes||now.failures!=entry_before.failures)
+        return fail("Original ScenarioSelect draw buffers particle pool camera",87);
+    system_select_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_SYSTEM_SELECT_PREFIX init=1 buffers=2 emitters_free=32 groups=9 resource_mgr=1 camera=1 adapters=0 no_layout=1 teardown=1 archive_complete=0");
+#else
+    std::puts("GALAXY_GAME_SYSTEM_SELECT_PREFIX init=1 buffers=2 emitters_free=32 groups=9 resource_mgr=1 camera=1 adapters=0 no_layout=1 teardown=1 archive_complete=0");
+#endif
+    return 0;
+}
+#endif
 #if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
 extern "C" int GalaxyGameAudioInitCheckpoint(int status,const void* instance,U32 ticks){
     const auto now=galaxy360::arena::stats();
@@ -1331,6 +1409,12 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     if(!system_settings_seen)status=82;
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_PREPARE_HOST_TEST
     if(!system_prepare_seen)status=84;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SCENARIO_HOST_TEST
+    if(!system_scenario_seen)status=86;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SELECT_PREFIX_HOST_TEST
+    if(!system_select_seen)status=88;
+#endif
+#endif
 #endif
 #endif
 #endif
@@ -1352,6 +1436,20 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_SELECT_PREFIX_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_SYSTEM_SELECT_PREFIX PASS: original selection scene buffers particle pool and camera no model/layout/title");
+#else
+    std::puts("GALAXY_NATIVE_GAME_SYSTEM_SELECT_PREFIX_HOST PASS: original selection scene buffers particle pool and camera no model/layout/title");
+#endif
+#endif
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_SCENARIO_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_SYSTEM_SCENARIO PASS: original scenario parser sorted tables no scenario select or title");
+#else
+    std::puts("GALAXY_NATIVE_GAME_SYSTEM_SCENARIO_HOST PASS: original scenario parser sorted tables no scenario select or title");
+#endif
+#endif
 #if defined(GALAXY_NATIVE_GAME_SYSTEM_PREPARE_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_SYSTEM_PREPARE PASS: original hidden preparation screen no progress tick or title");
