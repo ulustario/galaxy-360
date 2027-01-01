@@ -4,6 +4,9 @@
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_SYSINFO_HOST_TEST
 #include "sysinfo_fixture.hpp"
 #include "sysinfo_window_fixture.hpp"
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST_TEST
+#include "settings_kits_fixture.hpp"
+#endif
 #ifndef GALAXY_NATIVE_GAME_SYSTEM_ICONS_HOST_TEST
 #error "SysInfo requires original icons checkpoint"
 #endif
@@ -114,6 +117,12 @@ bool system_wipe_seen=false;
 bool system_icons_seen=false;
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_SYSINFO_HOST_TEST
 bool system_sysinfo_seen=false;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST_TEST
+bool system_settings_seen=false;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_PREPARE_HOST_TEST
+bool system_prepare_seen=false;
+#endif
+#endif
 #endif
 #endif
 #endif
@@ -233,6 +242,9 @@ bool make_pack(){
         ,{},{}
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_SYSINFO_HOST_TEST
         ,{},{},{},{},{},{}
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST_TEST
+        ,{},{},{},{},{},{},{},{},{}
+#endif
 #endif
 #endif
 #endif
@@ -283,7 +295,11 @@ bool make_pack(){
     #ifdef GALAXY_NATIVE_GAME_SYSTEM_BATTERY_HOST_TEST
     #ifdef GALAXY_NATIVE_GAME_SYSTEM_WIPE_HOST_TEST
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_SYSINFO_HOST_TEST
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST_TEST
+    static_assert(count==80);
+#else
     static_assert(count==71);
+#endif
 #else
     static_assert(count==65);
 #endif
@@ -364,7 +380,17 @@ bool make_pack(){
         sysinfo_tpl_pos=sysinfo_pos+sizeof(galaxy::x360::sysinfo_window_fixture::SysInfoWindow),
         icon_pos=sysinfo_tpl_pos+sizeof(galaxy::x360::sysinfo_window_fixture::ColorTpl),
         icon_anim_pos=icon_pos+sizeof(galaxy::x360::sysinfo_fixture::IconAButton),
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST_TEST
+        settings_info_pos=icon_anim_pos+sizeof(galaxy::x360::sysinfo_fixture::Appear),
+        settings_info_tpl=settings_info_pos+sizeof(galaxy::x360::settings_kits_fixture::InformationWindow),
+        settings_mini_pos=settings_info_tpl+sizeof(galaxy::x360::sysinfo_window_fixture::ColorTpl),
+        settings_mini_tpl=settings_mini_pos+sizeof(galaxy::x360::settings_kits_fixture::SysInfoWindowMini),
+        settings_back_pos=settings_mini_tpl+sizeof(galaxy::x360::sysinfo_window_fixture::ColorTpl),
+        settings_back_tpl=settings_back_pos+sizeof(galaxy::x360::settings_kits_fixture::BackButton),
+        pointer_layouts_end=settings_back_tpl+sizeof(galaxy::x360::sysinfo_window_fixture::ColorTpl),
+#else
         pointer_layouts_end=icon_anim_pos+sizeof(galaxy::x360::sysinfo_fixture::Appear),
+#endif
 #else
         pointer_layouts_end=wipe_pos+sizeof(galaxy::x360::wipe_fixture::WipeRing),
 #endif
@@ -437,6 +463,18 @@ bool make_pack(){
     nodes[68]={"IconAButton","LayoutData/IconAButton",icon_pos,sizeof(si::IconAButton)+sizeof(si::Appear),0,3,0,0};
     nodes[69]={"IconAButton.brlyt","LayoutData/IconAButton/IconAButton.brlyt",icon_pos,sizeof(si::IconAButton),0,NEBULA_ASSET_KIND_LAYOUT<<8,0,0};
     nodes[70]={"Appear.brlan","LayoutData/IconAButton/Appear.brlan",icon_anim_pos,sizeof(si::Appear),0,NEBULA_ASSET_KIND_LAYOUT_ANIMATION<<8,0,0};
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST_TEST
+    namespace sk=galaxy::x360::settings_kits_fixture;
+    nodes[71]={"InformationWindow","LayoutData/InformationWindow",settings_info_pos,sizeof(sk::InformationWindow)+sizeof(sw::ColorTpl),0,3,0,0};
+    nodes[72]={"InformationWindow.brlyt","LayoutData/InformationWindow/InformationWindow.brlyt",settings_info_pos,sizeof(sk::InformationWindow),0,NEBULA_ASSET_KIND_LAYOUT<<8,0,0};
+    nodes[73]={"Color.tpl","LayoutData/InformationWindow/Color.tpl",settings_info_tpl,sizeof(sw::ColorTpl),0,NEBULA_ASSET_KIND_OTHER<<8,0,0};
+    nodes[74]={"SysInfoWindowMini","LayoutData/SysInfoWindowMini",settings_mini_pos,sizeof(sk::SysInfoWindowMini)+sizeof(sw::ColorTpl),0,3,0,0};
+    nodes[75]={"SysInfoWindowMini.brlyt","LayoutData/SysInfoWindowMini/SysInfoWindowMini.brlyt",settings_mini_pos,sizeof(sk::SysInfoWindowMini),0,NEBULA_ASSET_KIND_LAYOUT<<8,0,0};
+    nodes[76]={"Color.tpl","LayoutData/SysInfoWindowMini/Color.tpl",settings_mini_tpl,sizeof(sw::ColorTpl),0,NEBULA_ASSET_KIND_OTHER<<8,0,0};
+    nodes[77]={"BackButton","LayoutData/BackButton",settings_back_pos,sizeof(sk::BackButton)+sizeof(sw::ColorTpl),0,3,0,0};
+    nodes[78]={"BackButton.brlyt","LayoutData/BackButton/BackButton.brlyt",settings_back_pos,sizeof(sk::BackButton),0,NEBULA_ASSET_KIND_LAYOUT<<8,0,0};
+    nodes[79]={"Color.tpl","LayoutData/BackButton/Color.tpl",settings_back_tpl,sizeof(sw::ColorTpl),0,NEBULA_ASSET_KIND_OTHER<<8,0,0};
+#endif
 #endif
 #endif
 #endif
@@ -592,6 +630,14 @@ bool make_pack(){
     std::memcpy(bytes.data()+sysinfo_tpl_pos,sw::ColorTpl,sizeof(sw::ColorTpl));
     std::memcpy(bytes.data()+icon_pos,si::IconAButton,sizeof(si::IconAButton));
     std::memcpy(bytes.data()+icon_anim_pos,si::Appear,sizeof(si::Appear));
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST_TEST
+    std::memcpy(bytes.data()+settings_info_pos,sk::InformationWindow,sizeof(sk::InformationWindow));
+    std::memcpy(bytes.data()+settings_info_tpl,sw::ColorTpl,sizeof(sw::ColorTpl));
+    std::memcpy(bytes.data()+settings_mini_pos,sk::SysInfoWindowMini,sizeof(sk::SysInfoWindowMini));
+    std::memcpy(bytes.data()+settings_mini_tpl,sw::ColorTpl,sizeof(sw::ColorTpl));
+    std::memcpy(bytes.data()+settings_back_pos,sk::BackButton,sizeof(sk::BackButton));
+    std::memcpy(bytes.data()+settings_back_tpl,sw::ColorTpl,sizeof(sw::ColorTpl));
+#endif
 #endif
 #endif
 #endif
@@ -1183,6 +1229,36 @@ extern "C" int GalaxyGameSystemSysInfoCheckpoint(int status,const void* instance
     return 0;
 }
 #endif
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST_TEST)
+extern "C" int GalaxyGameSystemSettingsCheckpoint(int status,const void* instance,U32 panes,U32 rows,U32 tabs,U32 rowChips,U32 buttons){
+    const auto now=galaxy360::arena::stats();
+    if(status||!instance||system_settings_seen||!system_sysinfo_seen||!boot_scene_loaded||boot_scene_released||panes!=2126||rows!=96||tabs!=8||rowChips!=48||buttons!=6||
+       now.regions!=entry_before.regions+7||now.reserved!=entry_before.reserved+7*galaxy360::arena::game_span_bytes||now.failures!=entry_before.failures)
+        return fail("Original hidden SettingsScreen full build",81);
+    system_settings_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_SYSTEM_SETTINGS init=1 built=1 panes=2126 rows=96 tabs=8 row_chips=48 mod_buttons=6 kits=4 hidden=1 no_tick=1 teardown=1 archive_complete=0");
+#else
+    std::puts("GALAXY_GAME_SYSTEM_SETTINGS init=1 built=1 panes=2126 rows=96 tabs=8 row_chips=48 mod_buttons=6 kits=4 hidden=1 no_tick=1 teardown=1 archive_complete=0");
+#endif
+    return 0;
+}
+#endif
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_PREPARE_HOST_TEST)
+extern "C" int GalaxyGameSystemPrepareCheckpoint(int status,const void* instance,U32 panes){
+    const auto now=galaxy360::arena::stats();
+    if(status||!instance||system_prepare_seen||!system_settings_seen||!boot_scene_loaded||boot_scene_released||panes!=21||
+       now.regions!=entry_before.regions+7||now.reserved!=entry_before.reserved+7*galaxy360::arena::game_span_bytes||now.failures!=entry_before.failures)
+        return fail("Original hidden preparation screen",83);
+    system_prepare_seen=true;
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_GAME_SYSTEM_PREPARE init=1 built=1 panes=21 windows=4 texts=2 kits=3 hidden=1 phase_none=1 no_tick=1 teardown=1 archive_complete=0");
+#else
+    std::puts("GALAXY_GAME_SYSTEM_PREPARE init=1 built=1 panes=21 windows=4 texts=2 kits=3 hidden=1 phase_none=1 no_tick=1 teardown=1 archive_complete=0");
+#endif
+    return 0;
+}
+#endif
 #if defined(GALAXY_NATIVE_GAME_AUDIO_INIT_HOST_TEST)
 extern "C" int GalaxyGameAudioInitCheckpoint(int status,const void* instance,U32 ticks){
     const auto now=galaxy360::arena::stats();
@@ -1251,6 +1327,12 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
     if(!system_icons_seen)status=78;
 #ifdef GALAXY_NATIVE_GAME_SYSTEM_SYSINFO_HOST_TEST
     if(!system_sysinfo_seen)status=80;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST_TEST
+    if(!system_settings_seen)status=82;
+#ifdef GALAXY_NATIVE_GAME_SYSTEM_PREPARE_HOST_TEST
+    if(!system_prepare_seen)status=84;
+#endif
+#endif
 #endif
 #endif
 #endif
@@ -1270,6 +1352,20 @@ extern "C" void GalaxyFinishGameEntryHost(int status,int host_clean){
         fail("game entry reverse arena/host fixture cleanup",32);
         std::fflush(stdout);std::_Exit(32);
     }
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_PREPARE_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_SYSTEM_PREPARE PASS: original hidden preparation screen no progress tick or title");
+#else
+    std::puts("GALAXY_NATIVE_GAME_SYSTEM_PREPARE_HOST PASS: original hidden preparation screen no progress tick or title");
+#endif
+#endif
+#if defined(GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST_TEST)
+#ifdef __XSDK__
+    xsdk_log_write("GALAXY_NATIVE_GAME_SYSTEM_SETTINGS PASS: original hidden SettingsScreen full build no menu tick or title");
+#else
+    std::puts("GALAXY_NATIVE_GAME_SYSTEM_SETTINGS_HOST PASS: original hidden SettingsScreen full build no menu tick or title");
+#endif
+#endif
 #if defined(GALAXY_NATIVE_GAME_SYSTEM_SYSINFO_HOST_TEST)
 #ifdef __XSDK__
     xsdk_log_write("GALAXY_NATIVE_GAME_SYSTEM_SYSINFO PASS: original hidden cutscene SysInfoWindow no prompt or title");

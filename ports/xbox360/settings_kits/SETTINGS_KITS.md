@@ -1,0 +1,9 @@
+# Kit sintetici del costruttore SettingsMenu originale
+
+`NebulaSettingsScreen::build` clona BG, ShaInfo e WinInfo dal SysInfoWindow già verificato, InfConfirmC (TextBox) da InformationWindow, WinInfo (Window) da SysInfoWindowMini e i quattro strati per tre pezzi del BackButton, più PicArrow. Il generatore crea solo geometria, colori e testo inventati; nomi richiesti dal codice, nessuna grafica o musica del gioco.
+
+Il vero cooker Nebula pin `4f40d958b58e6d96e5063c68abd56e605c601869` produce InformationWindow 1372B/3 pane/2 materiali, SysInfoWindowMini 868B/2 pane/1 materiale, BackButton 2612B/14 pane/13 Picture/1 materiale. Riferimenti SHA LE e BE completi nel file `settings_kits_oracle.py`, che rigenera indipendentemente tutti i campi multibyte. Tutti usano il Color.tpl sintetico acquisito nel vero holder; solo InformationWindow necessita MessageFont26, preso in prestito dal vero FontHolder.
+
+Il reader limitato verifica dimensione esatta, albero piatto root/figli, span non sovrapposti con allineamento e padding, campi di tipo e indice, nomi, hash table, materiali e ID originali shader prima della conversione. I tre profili puri passano ASan/UBSan: 4852 prefissi troncati e 2909 mutazioni malformate rifiutati, tutti i clone BE/LE sono esatti, nessuna scrittura su input raw o su destinazione in caso di errore.
+
+`NebulaPaneKit::blocksOf` legge originalmente il NLYT direttamente dal ResTable. Per il checkpoint diagnostico, vengono verificati il nome del file, la dimensione reale AssetFolder e raw originale; il clone nativo viene allocato nell'arena della Layout destinazione e il ResTable non viene cambiato. Font e TPL sono preparati dal holder reale. Il fallback a un layout ignoto è rifiutato soltanto in questo checkpoint; comportamento predefinito invariato. TU originale O3 host compilata, ancora nessun nuovo claim sullo schermo Settings finché non completa la costruzione originale con il gate CPU e successivamente PPC/Xenia.
